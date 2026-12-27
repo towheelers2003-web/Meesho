@@ -1,0 +1,80 @@
+"""Tiny Supabase REST client (standard library only).
+
+It acts AS THE SIGNED-IN USER: every call carries the user's own login token,
+so the database's row-level security still applies. No service key is needed.
+"""
+import json
+import urllib.error
+import urllib.parse
+import urllib.request
+
+
+class SupaError(Exception):
+    pass
+
+
+class Supa:
+    def __init__(self, url, anon_key, token):
+        self.url = url.rstrip('/')
+        self.anon = anon_key
+        self.token = token
+
+    def _call(self, method, path, body=None, headers=None, timeout=60):
+        h = {'apikey': self.anon, 'Authorization': 'Bearer ' + self.token}
+        if headers:
+            h.update(headers)
+        req = urllib.request.Request(self.url + path, data=body, method=method, headers=h)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            raise SupaError('%s %s -> %s %s' % (method, path.split('?')[0], e.code, e.read()[:200].decode('utf-8', 'replace')))
+        except urllib.error.URLError as e:
+            raise SupaError('Cannot reach Supabase: %s' % e.reason)
+
+    def _json(self, method, path, payload=None, prefer=None):
+        headers = {'Content-Type': 'application/json'}
+        if prefer:
+            headers['Prefer'] = prefer
+        body = json.dumps(payload).encode() if payload is not None else None
+        raw = self._call(method, path, body, headers)
+        return json.loads(raw) if raw else None
+
+    # ---- who is calling
+    def user(self):
+        return self._json('GET', '/auth/v1/user')
+
+    # ---- database (PostgREST). `query` is a ready-made query string such as "id=eq.123&select=*"
+    def select(self, table, query):
+        return self._json('GET', '/rest/v1/%s?%s' % (table, query))
+
+    def insert(self, table, row):
+        return self._json('POST', '/rest/v1/' + table, row, prefer='return=representation')[0]
+
+    def upsert(self, table, rows, on_conflict):
+        """Insert rows, or update the existing row with the same `on_conflict` columns."""
+        if rows:
+            self._json('POST', '/rest/v1/%s?on_conflict=%s' % (table, on_conflict), rows,
+                       prefer='resolution=merge-duplicates,return=minimal')
+
+    def update(self, table, query, patch):
+        self._json('PATCH', '/rest/v1/%s?%s' % (table, query), patch, prefer='return=minimal')
+
+    def delete(self, table, query):
+        self._json('DELETE', '/rest/v1/%s?%s' % (table, query), prefer='return=minimal')
+
+    # ---- storage
+    @staticmethod
+    def _q(path):
+        return urllib.parse.quote(path, safe='/')
+
+    def download(self, bucket, path):
+        return self._call('GET', '/storage/v1/object/authenticated/%s/%s' % (bucket, self._q(path)), timeout=120)
+
+    def upload(self, bucket, path, data, content_type):
+        self._call('POST', '/storage/v1/object/%s/%s' % (bucket, self._q(path)), data,
+                   {'Content-Type': content_type, 'x-upsert': 'true'}, timeout=120)
+
+    def remove(self, bucket, paths):
+        if paths:
+            self._json('DELETE', '/storage/v1/object/' + bucket, {'prefixes': list(paths)})

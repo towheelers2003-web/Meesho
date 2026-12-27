@@ -1,0 +1,73 @@
+import os
+
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from typing import List, Optional
+
+import image_pipeline as P
+import catalog_ai
+import job
+from supa import Supa, SupaError
+
+SUPABASE_URL = os.environ['SUPABASE_URL']
+SUPABASE_ANON_KEY = os.environ['SUPABASE_ANON_KEY']
+ORIGINS = [o.strip() for o in os.getenv('ALLOWED_ORIGINS', '').split(',') if o.strip()]
+
+app = FastAPI(title='Meesho image engine')
+app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=['GET', 'POST'],
+                   allow_headers=['Authorization', 'Content-Type'])
+
+
+class ProcessRequest(BaseModel):
+    product_id: str
+    image_ids: Optional[List[str]] = None
+    remover: str = 'grabcut'
+
+
+@app.get('/health')
+def health():
+    return {'ok': True, 'removers': P.available_removers()}
+
+
+@app.post('/process', status_code=202)
+def process(req: ProcessRequest, background: BackgroundTasks, authorization: str = Header(default='')):
+    if not authorization.startswith('Bearer '):
+        raise HTTPException(401, 'Please sign in again.')
+    supa = Supa(SUPABASE_URL, SUPABASE_ANON_KEY, authorization[7:])
+    try:
+        user = supa.user()
+    except SupaError:
+        raise HTTPException(401, 'Please sign in again.')
+    try:
+        product, originals = job.prepare(supa, req.product_id, req.image_ids, req.remover)
+    except job.JobError as e:
+        raise HTTPException(400, str(e))
+    except SupaError as e:
+        raise HTTPException(502, 'Database error: ' + str(e))
+    background.add_task(job.run_job, supa, user['id'], product, originals, req.remover)
+    return {'accepted': len(originals)}
+
+
+class IdentifyRequest(BaseModel):
+    product_id: str
+    fields: List[dict]
+
+
+@app.post('/identify')
+def identify(req: IdentifyRequest, authorization: str = Header(default='')):
+    if not authorization.startswith('Bearer '):
+        raise HTTPException(401, 'Please sign in again.')
+    supa = Supa(SUPABASE_URL, SUPABASE_ANON_KEY, authorization[7:])
+    try:
+        user = supa.user()
+    except SupaError:
+        raise HTTPException(401, 'Please sign in again.')
+    try:
+        return catalog_ai.identify(supa, user['id'], req.product_id, req.fields)
+    except (catalog_ai.AIError) as e:
+        raise HTTPException(e.status, str(e))
+    except job.JobError as e:
+        raise HTTPException(400, str(e))
+    except SupaError as e:
+        raise HTTPException(502, 'Database error: ' + str(e))
