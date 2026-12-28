@@ -66,7 +66,7 @@ export default function Upload({ onDone }) {
       try {
         const { data: product, error: pErr } = await supabase
           .from('products')
-          .insert({ label: g.label.trim() || null, category: g.category, status: 'queued' })
+          .insert({ user_id: user.id, label: g.label.trim() || null, category: g.category, status: 'queued' })
           .select('id')
           .single();
         if (pErr) throw pErr;
@@ -80,6 +80,7 @@ export default function Upload({ onDone }) {
             .upload(path, blob, { contentType: blob.type || 'image/jpeg' });
           if (uErr) throw uErr;
           const { error: iErr } = await supabase.from('product_images').insert({
+            user_id: user.id,
             product_id: productId,
             storage_path: path,
             kind: 'original',
