@@ -7,6 +7,7 @@ from typing import List, Optional
 
 import image_pipeline as P
 import catalog_ai
+import catalog_gen
 import job
 from supa import Supa, SupaError
 
@@ -69,5 +70,51 @@ def identify(req: IdentifyRequest, authorization: str = Header(default='')):
         raise HTTPException(e.status, str(e))
     except job.JobError as e:
         raise HTTPException(400, str(e))
+    except SupaError as e:
+        raise HTTPException(502, 'Database error: ' + str(e))
+
+
+def _auth(authorization):
+    if not authorization.startswith('Bearer '):
+        raise HTTPException(401, 'Please sign in again.')
+    supa = Supa(SUPABASE_URL, SUPABASE_ANON_KEY, authorization[7:])
+    try:
+        user = supa.user()
+    except SupaError:
+        raise HTTPException(401, 'Please sign in again.')
+    return supa, user
+
+
+class InspectRequest(BaseModel):
+    category: str
+    storage_path: str
+    original_name: Optional[str] = None
+    sheet: Optional[str] = None
+
+
+@app.post('/templates/inspect')
+def inspect_template(req: InspectRequest, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    try:
+        return catalog_gen.inspect_and_save(supa, user['id'], req.category, req.storage_path, req.original_name, req.sheet)
+    except catalog_gen.GenError as e:
+        raise HTTPException(e.status, str(e))
+    except SupaError as e:
+        raise HTTPException(502, 'Database error: ' + str(e))
+
+
+class GenerateRequest(BaseModel):
+    category: str
+    product_ids: List[str]
+    image_mode: str = 'signed_url'
+
+
+@app.post('/catalog/generate')
+def generate_catalog(req: GenerateRequest, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    try:
+        return catalog_gen.generate(supa, user['id'], req.category, req.product_ids, req.image_mode)
+    except catalog_gen.GenError as e:
+        raise HTTPException(e.status, str(e))
     except SupaError as e:
         raise HTTPException(502, 'Database error: ' + str(e))

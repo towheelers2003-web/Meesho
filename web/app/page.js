@@ -8,6 +8,7 @@ import ProductList from '../components/ProductList';
 import ProductDetail from '../components/ProductDetail';
 import CatalogEditor from '../components/CatalogEditor';
 import Settings from '../components/Settings';
+import CatalogGenerator from '../components/CatalogGenerator';
 
 const TABS = [
   { id: 'home', label: 'Home', icon: '🏠' },
@@ -40,6 +41,7 @@ export default function App() {
   const [openId, setOpenId] = useState(null);
   const [catalogId, setCatalogId] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showGen, setShowGen] = useState(false);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -89,6 +91,8 @@ export default function App() {
             onBack={() => { setCatalogId(null); refresh(); }}
             onChanged={refresh}
           />
+        ) : showGen ? (
+          <CatalogGenerator onBack={() => setShowGen(false)} />
         ) : showSettings ? (
           <Settings onBack={() => setShowSettings(false)} />
         ) : openId ? (
@@ -151,6 +155,7 @@ export default function App() {
 
             {tab === 'more' && (
               <div>
+                <button className='btn' onClick={() => setShowGen(true)}>📤 Meesho catalog files</button>
                 <button className='btn secondary' onClick={() => setShowSettings(true)}>⚙️ Settings</button>
                 {SOON.map((m) => (
                   <div className='card' key={m.name}>
@@ -172,8 +177,8 @@ export default function App() {
           {TABS.map((t) => (
             <button
               key={t.id}
-              className={'tab' + (tab === t.id && !openId && !catalogId && !showSettings ? ' active' : '')}
-              onClick={() => { setOpenId(null); setCatalogId(null); setShowSettings(false); setTab(t.id); }}
+              className={'tab' + (tab === t.id && !openId && !catalogId && !showSettings && !showGen ? ' active' : '')}
+              onClick={() => { setOpenId(null); setCatalogId(null); setShowSettings(false); setShowGen(false); setTab(t.id); }}
             >
               <span className='icon'>{t.icon}</span>
               {t.label}

@@ -75,6 +75,18 @@ class Supa:
         self._call('POST', '/storage/v1/object/%s/%s' % (bucket, self._q(path)), data,
                    {'Content-Type': content_type, 'x-upsert': 'true'}, timeout=120)
 
+    def sign(self, bucket, path, seconds):
+        """A temporary link to a private file. Anyone with the link can open the file until it expires."""
+        r = self._json('POST', '/storage/v1/object/sign/%s/%s' % (bucket, self._q(path)), {'expiresIn': int(seconds)})
+        u = (r or {}).get('signedURL') or (r or {}).get('signedUrl')
+        if not u:
+            raise SupaError('Could not make a photo link')
+        if u.startswith('http'):
+            return u
+        if not u.startswith('/storage/v1'):
+            u = '/storage/v1' + (u if u.startswith('/') else '/' + u)
+        return self.url + u
+
     def remove(self, bucket, paths):
         if paths:
             self._json('DELETE', '/storage/v1/object/' + bucket, {'prefixes': list(paths)})
