@@ -99,7 +99,8 @@ def make_template(cat, tweak=None):
     data = xlsx(wb)
     info = G.inspect_template(data)
     assert info['header_row'] == header, (cat, info['header_row'])
-    tpl = {'category': cat, 'sheet_name': info['sheet'], 'header_row': info['header_row'], 'columns': info['columns']}
+    tpl = {'category': cat, 'sheet_name': info['sheet'], 'header_row': info['header_row'],
+           'data_start_row': info['data_start_row'], 'columns': info['columns'], 'image_mode': 'signed_url'}
     for c in tpl['columns']:
         if c['name'] in FIXED.get(cat, {}):
             c['fixed_value'] = FIXED[cat][c['name']]
@@ -141,7 +142,7 @@ class SevenCategories(unittest.TestCase):
                 self.assertEqual(blocks(issues), [], blocks(issues))
                 self.assertEqual(len(rows), 6)  # 2 products x 3 sizes
                 out = G.write_xlsx(data, tpl, rows)
-                back = G.read_back(out, tpl['header_row'], tpl['sheet_name'])
+                back = G.read_back(out, tpl['header_row'], tpl['sheet_name'], tpl['data_start_row'])
                 self.assertEqual(len(back), 6)
                 # file still opens and keeps the template's own headings
                 heads = list(back[0].keys())
@@ -291,7 +292,7 @@ class Validation(unittest.TestCase):
 
     def test_example_rows_are_cleared(self):
         data, tpl, rows, _ = run('dresses', [make_product('dresses')])
-        back = G.read_back(G.write_xlsx(data, tpl, rows), 1)
+        back = G.read_back(G.write_xlsx(data, tpl, rows), 1, None, tpl['data_start_row'])
         self.assertFalse(any(r['Product Name*'] == 'EXAMPLE dress' for r in back))
         self.assertEqual(len(back), 3)
 
@@ -398,13 +399,13 @@ class EndToEnd(unittest.TestCase):
             with self.subTest(cat=cat):
                 fs = FakeSupa()
                 pid, info = seed(fs, cat)
-                res = G.generate(fs, UID, cat, [pid])
+                res = G.generate(fs, UID, cat, [pid], image_mode='signed_url')
                 self.assertEqual(res['status'], 'ok', res['issues'])
                 self.assertEqual(res['row_count'], 3)
                 data = fs.files[('catalog-files', res['storage_path'])]
                 self.assertTrue(res['storage_path'].startswith(UID + '/exports/'))
                 tpl = fs.tables['catalog_templates'][0]
-                back = G.read_back(data, tpl['header_row'], tpl['sheet_name'])
+                back = G.read_back(data, tpl['header_row'], tpl['sheet_name'], tpl.get('data_start_row'))
                 self.assertEqual(len(back), 3)
                 hist = fs.tables['catalog_exports']
                 self.assertEqual(len(hist), 1)
@@ -416,7 +417,7 @@ class EndToEnd(unittest.TestCase):
         fs = FakeSupa()
         pid, _ = seed(fs, 'tops_shirts')
         fs.tables['products'][0]['catalog_status'] = 'draft'
-        res = G.generate(fs, UID, 'tops_shirts', [pid])
+        res = G.generate(fs, UID, 'tops_shirts', [pid], image_mode='signed_url')
         self.assertEqual(res['status'], 'blocked')
         self.assertIsNone(res['storage_path'])
         self.assertEqual(fs.tables['catalog_exports'][0]['status'], 'blocked')
@@ -428,7 +429,7 @@ class EndToEnd(unittest.TestCase):
         pid2 = '00000002-0000-0000-0000-000000000000'
         fs.tables['products'].append(dict(fs.tables['products'][0], id=pid2, sku='XXX-2026-0002', catalog_status='draft'))
         fs.tables['product_variants'] += [{'product_id': pid2, 'size': 'M', 'sku': 'XXX-2026-0002-M', 'stock': 1}]
-        res = G.generate(fs, UID, 'tops_shirts', [pid, pid2])
+        res = G.generate(fs, UID, 'tops_shirts', [pid, pid2], image_mode='signed_url')
         self.assertEqual(res['status'], 'partial')
         self.assertEqual((res['product_count'], res['row_count'], res['skipped']), (1, 3, 1))
 
@@ -459,6 +460,186 @@ class EndToEnd(unittest.TestCase):
         res = G.generate(fs, UID, 'tops_shirts', [pid], image_mode='filename')
         self.assertEqual(res['status'], 'ok')
         self.assertEqual(fs.signed, [])
+
+
+
+# A synthetic copy of the LAYOUT of the real Meesho template (made by us, not Meesho's file):
+# title row, a "* Compulsory Field" marker row, names with long descriptions, a link row, formulas in
+# some data cells, extra sheets named Example / Validation / Instructions, dropdown lists on another sheet.
+def fx_meesho_style():
+    wb = openpyxl.Workbook(); ins = wb.active; ins.title = 'Instructions'
+    ins.append(['Meesho Product Uploading']); ins.append(['Read this. One long line only.'])
+    fill = wb.create_sheet('Women-Top---Fill this')
+    ex = wb.create_sheet('Example Sheet'); val = wb.create_sheet('Validation Sheet')
+    names = ['ERROR STATUS', 'Product Name', 'Variation', 'Meesho Price', 'Return Discount', 'MRP', 'Inventory',
+             'Country of Origin', 'Importer Name', 'Color', 'Net Weight (gms)', 'Image 1 (Front)', 'Image 2',
+             'Product ID / Style ID', 'SKU ID', 'Product Description', 'Brand']
+    marks = ['Do not fill this column.', '* Compulsory Field', '* Compulsory Field', '* Compulsory Field', 'Optional Field',
+             '* Compulsory Field', '* Compulsory Field', '* Compulsory Field', '* Compulsory Field', '* Compulsory Field',
+             '* Compulsory Field', '* Compulsory Field', 'Optional Field', 'Optional Field', 'Optional Field',
+             'Optional Field', 'Optional Field']
+    for sh in (fill, ex):
+        sh.append(['Women Top'] + [None] * 16)
+        sh.append(list(marks))
+        sh.append([n + '\n\nLong description of ' + n + ' that goes on and on.' for n in names])
+        sh.append([None] * 17)
+        sh['B4'] = 'Tutorial Link'
+        sh['B4'].hyperlink = 'https://example.test/video'
+        for r in range(5, 40):
+            sh.cell(row=r, column=5, value='=IF(D%d="","",INT(D%d*0.3))' % (r, r))
+            sh.cell(row=r, column=9, value='=IF(H%d="India","Not Required","")' % r)
+    for i, v in enumerate(['S', 'M', 'L', 'XL', 'Free Size'], 3):
+        val.cell(row=i, column=3, value=v)
+    for i, v in enumerate(['India', 'China'], 3):
+        val.cell(row=i, column=8, value=v)
+    for i, v in enumerate(['Maroon', 'Black', 'White'], 3):
+        val.cell(row=i, column=10, value=v)
+    add_list(fill, 'C5:C39', "'Validation Sheet'!$C$3:$C$7")
+    add_list(fill, 'H5:H39', "'Validation Sheet'!$H$3:$H$4")
+    add_list(fill, 'J5:J39', "'Validation Sheet'!$J$3:$J$5")
+    return wb, 3
+
+
+class MeeshoStyleLayout(unittest.TestCase):
+    def setUp(self):
+        self.data = xlsx(fx_meesho_style()[0])
+        self.info = G.inspect_template(self.data)
+
+    def test_right_sheet_header_and_data_start(self):
+        i = self.info
+        self.assertEqual((i['sheet'], i['header_row'], i['data_start_row']), ('Women-Top---Fill this', 3, 5))
+        self.assertEqual([c['name'] for c in i['columns']][:3], ['ERROR STATUS', 'Product Name', 'Variation'])
+
+    def test_marks_formulas_and_lists(self):
+        c = {x['name']: x for x in self.info['columns']}
+        self.assertTrue(c['ERROR STATUS']['locked'] and not c['ERROR STATUS']['required'])
+        self.assertTrue(c['Product Name']['required'] and not c['Brand']['required'])
+        self.assertTrue(c['Return Discount']['auto'] and c['Importer Name']['auto'])
+        self.assertEqual(c['Variation']['options'], ['S', 'M', 'L', 'XL', 'Free Size'])
+        self.assertEqual(c['Color']['options'], ['Maroon', 'Black', 'White'])
+
+    def test_automatic_matches_are_the_safe_ones(self):
+        m = {x['name']: x['mapped_to'] for x in self.info['columns']}
+        self.assertEqual(m['Product Name'], 'title')
+        self.assertEqual(m['Variation'], 'size')
+        self.assertEqual(m['Meesho Price'], 'price')
+        self.assertEqual(m['Image 1 (Front)'], 'image_1')
+        self.assertEqual(m['Product ID / Style ID'], 'sku')
+        self.assertEqual(m['SKU ID'], 'variant_sku')
+        self.assertIsNone(m['Net Weight (gms)'])  # we have no weight data
+        self.assertIsNone(m['Country of Origin'])
+        self.assertIsNone(m['Brand'])
+
+    def make(self, fixed=True, mode='none'):
+        i = self.info
+        tpl = {'category': 'tops_shirts', 'sheet_name': i['sheet'], 'header_row': i['header_row'],
+               'data_start_row': i['data_start_row'], 'columns': i['columns'], 'image_mode': mode}
+        if fixed:
+            for c in tpl['columns']:
+                if c['name'] == 'Country of Origin':
+                    c['fixed_value'] = 'India'
+                if c['name'] == 'Net Weight (gms)':
+                    c['fixed_value'] = '180'
+        return tpl
+
+    def test_missing_seller_facts_block_until_typed(self):
+        rows, issues = G.build_rows(self.make(fixed=False), [make_product('tops_shirts')])
+        self.assertEqual(rows, [])
+        t = ' '.join(i['text'] for i in blocks(issues))
+        self.assertIn('"Country of Origin"', t)
+        self.assertIn('"Net Weight (gms)"', t)
+        self.assertNotIn('"ERROR STATUS"', t)  # system column is never asked for
+        self.assertNotIn('"Importer Name"', t)  # formula column is never asked for
+
+    def test_file_keeps_formulas_sheets_and_lists(self):
+        tpl = self.make()
+        rows, issues = G.build_rows(tpl, [make_product('tops_shirts')])
+        self.assertEqual(blocks(issues), [], blocks(issues))
+        out = G.write_xlsx(self.data, tpl, rows)
+        wb = openpyxl.load_workbook(io.BytesIO(out))
+        self.assertEqual(wb.sheetnames, ['Instructions', 'Women-Top---Fill this', 'Example Sheet', 'Validation Sheet'])
+        ws = wb['Women-Top---Fill this']
+        self.assertEqual(ws['B5'].value, 'Maroon printed top for women')
+        self.assertEqual(ws['C5'].value, 'S')
+        self.assertEqual(ws['E5'].value, '=IF(D5="","",INT(D5*0.3))')  # Meesho formula survived
+        self.assertEqual(ws['I5'].value, '=IF(H5="India","Not Required","")')
+        self.assertEqual(ws['E8'].value, '=IF(D8="","",INT(D8*0.3))')  # and in the empty rows below
+        self.assertIsNone(ws['A5'].value)  # system column untouched
+        self.assertEqual(ws['H5'].value, 'India')
+        self.assertEqual(len(ws.data_validations.dataValidation), 3)  # dropdowns kept
+        self.assertEqual(ws['B4'].hyperlink.target, 'https://example.test/video')  # link row kept
+        self.assertEqual(ws['A3'].value.splitlines()[0], 'ERROR STATUS')
+
+    def test_photo_modes(self):
+        rows, issues = G.build_rows(self.make(mode='none'), [make_product('tops_shirts')])
+        self.assertEqual(blocks(issues), [])  # required photo column is left for the seller, not a block
+        self.assertTrue(any('image uploader' in i['text'] for i in issues if i['level'] == 'warn'))
+        img_idx = next(c['index'] for c in self.info['columns'] if c['mapped_to'] == 'image_1')
+        self.assertNotIn(img_idx, rows[0]['cells'])
+        rows, issues = G.build_rows(self.make(mode='signed_url'), [make_product('tops_shirts')])
+        self.assertTrue(rows[0]['cells'][img_idx].endswith('a.jpg'))
+        self.assertTrue(any('may be rejected' in i['text'] for i in issues))
+
+    def test_price_equal_to_mrp_is_blocked(self):
+        rows, issues = G.build_rows(self.make(), [make_product('tops_shirts', pricing={'mrp': 499, 'selling_price': 499})])
+        self.assertEqual(rows, [])
+        self.assertTrue(any('lower than MRP' in i['text'] for i in blocks(issues)))
+
+    def test_size_not_in_meesho_list_is_blocked(self):
+        p = make_product('tops_shirts')
+        p['variants'][0]['size'] = '3XL'
+        rows, issues = G.build_rows(self.make(), [p])
+        self.assertEqual(rows, [])
+        self.assertTrue(any('"3XL"' in i['text'] and 'Variation' in i['text'] for i in blocks(issues)))
+
+
+REAL = [os.path.join(d, f) for d, _, fs in os.walk('/mnt/user-data/attachments') for f in fs if 'MeeshoTemplate' in f] \
+    if os.path.isdir('/mnt/user-data/attachments') else []
+
+
+@unittest.skipUnless(REAL, 'the real Meesho template is not on this machine')
+class RealMeeshoTemplate(unittest.TestCase):
+    """Runs only where a real Meesho template file is present. It is NOT copied into the repo."""
+
+    def test_real_file(self):
+        with open(REAL[0], 'rb') as fh:
+            data = fh.read()
+        info = G.inspect_template(data)
+        self.assertIn('fill', info['sheet'].lower())
+        self.assertEqual((info['header_row'], info['data_start_row']), (3, 5))
+        names = [c['name'] for c in info['columns']]
+        for n in ('Product Name', 'Variation', 'Meesho Price', 'MRP', 'Inventory', 'Color', 'SKU ID'):
+            self.assertIn(n, names)
+        c = {x['name']: x for x in info['columns']}
+        self.assertTrue(c['ERROR STATUS']['locked'] and c['Product Name']['required'] and not c['Brand']['required'])
+        self.assertTrue(c['Importer Name']['auto'])
+        self.assertGreater(len(c['Color']['options']), 10)
+        self.assertEqual(c['Product Name']['mapped_to'], 'title')
+        self.assertEqual(c['Image 1 (Front)']['mapped_to'], 'image_1')
+        tpl = {'category': 'tops_shirts', 'sheet_name': info['sheet'], 'header_row': info['header_row'],
+               'data_start_row': info['data_start_row'], 'columns': info['columns'], 'image_mode': 'none'}
+        for x in tpl['columns']:
+            fixed = {'Country of Origin': 'India', 'Net Weight (gms)': '180', 'Manufacturer Name': 'Test Maker',
+                     'Manufacturer Address': 'Test address', 'Manufacturer Pincode': '110001', 'Packer Name': 'Test Maker',
+                     'Packer Address': 'Test address', 'Packer Pincode': '110001', 'Generic Name': c['Generic Name']['options'][0],
+                     'Net Quantity (N)': c['Net Quantity (N)']['options'][0], 'Type': c['Type']['options'][0]}
+            if x['name'] in fixed:
+                x['fixed_value'] = fixed[x['name']]
+        p = make_product('tops_shirts')
+        p['variants'] = [{'size': c['Variation']['options'][0], 'sku': 'XXX-2026-0001-A', 'stock': 5}]
+        p['attrs']['fabric'] = c['Fabric']['options'][0]
+        p['attrs']['pattern'] = 'Printed'
+        rows, issues = G.build_rows(tpl, [p])
+        self.assertEqual(blocks(issues), [], blocks(issues))
+        out = G.write_xlsx(data, tpl, rows)
+        wb = openpyxl.load_workbook(io.BytesIO(out))
+        before = openpyxl.load_workbook(io.BytesIO(data))
+        self.assertEqual(wb.sheetnames, before.sheetnames)
+        ws, ws0 = wb[info['sheet']], before[info['sheet']]
+        self.assertEqual(len(ws.data_validations.dataValidation), len(ws0.data_validations.dataValidation))
+        self.assertEqual(ws['G5'].value, ws0['G5'].value)  # Meesho's formula untouched
+        self.assertEqual(ws['D5'].value, 'Maroon printed top for women')
+        self.assertEqual(ws['U5'].value, 'Maroon')
 
 
 if __name__ == '__main__':

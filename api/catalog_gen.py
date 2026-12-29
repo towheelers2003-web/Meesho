@@ -37,12 +37,34 @@ def _txt(v):
     return '' if v is None else str(v).strip()
 
 
+def _first_line(v):
+    """Meesho cells look like 'Product Name', blank line, then a long description. The name is the first line."""
+    for line in str(v or '').splitlines():
+        if line.strip():
+            return line.strip()
+    return ''
+
+
+def _rest(v):
+    lines = [l.strip() for l in str(v or '').splitlines() if l.strip()]
+    return ' '.join(lines[1:])[:400]
+
+
+def _is_formula(v):
+    return isinstance(v, str) and v.startswith('=')
+
+
+SKIP_SHEET_WORDS = ('example', 'sample', 'validation', 'instruction', 'reason', 'readme', 'guide', 'help')
+MARKER_PREFIXES = ('compulsory', 'optional', 'recommended', 'mandatory', 'required', 'do not fill', 'field names',
+                   'fields description', 'for system use')
+
+
 # ------------------------------------------------------------------ our fields
 # id -> (label shown in the app, header texts that match it exactly after norm())
 FIELDS = {
     'title': ('Title', ['product name', 'title', 'product title', 'name', 'catalog name']),
     'description': ('Description', ['product description', 'description', 'product details']),
-    'sku': ('Product SKU (style id)', ['style id', 'style code', 'style sku', 'parent sku', 'product sku', 'catalog sku']),
+    'sku': ('Product SKU (style id)', ['style id', 'style code', 'style sku', 'parent sku', 'product sku', 'catalog sku', 'product id', 'product id style id']),
     'variant_sku': ('Variant SKU (per size)', ['sku', 'sku id', 'sku code', 'seller sku', 'variant sku', 'supplier sku']),
     'size': ('Size', ['size', 'size name', 'variation', 'variations']),
     'price': ('Selling price', ['price', 'selling price', 'sale price', 'your price', 'meesho price', 'supplier price']),
@@ -79,7 +101,7 @@ ATTR_FIELDS = ['colour', 'pattern', 'sleeve', 'neck', 'fit', 'occasion', 'length
                'waist', 'care', 'subcategory', 'product_type', 'top_fabric', 'bottom_fabric',
                'dupatta_fabric', 'pieces', 'top_type', 'bottom_type']
 NUMERIC = {'price', 'mrp', 'stock', 'gst'}
-IMAGE_RE = re.compile(r'^(?:front |main |primary )?(?:image|photo|picture)(?: url| link)?(?: ?(\d))?$')
+IMAGE_RE = re.compile(r'^(?:front |main |primary )?(?:image|photo|picture)(?: url| link)?(?: ?(\d))?(?: front| back| main)?$')
 LOOKUP = {}
 for _id, (_label, _syn) in FIELDS.items():
     for _s in _syn:
@@ -117,12 +139,22 @@ def _open(data):
 MARKERS = {'mandatory', 'optional', 'required', 'recommended', 'yes', 'no'}
 
 
+def _is_marker(text):
+    n = norm(text)
+    return n in MARKERS or n.startswith(MARKER_PREFIXES)
+
+
 def _header_row(ws):
     best, best_n = None, 0
     for r in range(1, min(ws.max_row, 30) + 1):
         # distinct text cells only; "Mandatory" / "Optional" marker rows are not headings
-        vals = {norm(c.value) for c in ws[r] if isinstance(c.value, str) and c.value.strip()}
-        n = len(vals - MARKERS - {''})
+        vals = set()
+        for c in ws[r]:
+            if isinstance(c.value, str) and c.value.strip() and not _is_formula(c.value):
+                first = _first_line(c.value)
+                if first and len(first) <= 80 and not _is_marker(first):
+                    vals.add(norm(first))
+        n = len(vals - {''})
         if n > best_n:
             best, best_n = r, n
     return (best, best_n) if best_n >= 3 else (None, 0)
@@ -142,7 +174,7 @@ def _range_values(wb, ref, home):
     except Exception:
         return []
     out = []
-    for row in sheet.iter_rows(min_row=r1, max_row=min(r2, r1 + 300), min_col=c1, max_col=c2):
+    for row in sheet.iter_rows(min_row=r1, max_row=min(r2, r1 + 1200), min_col=c1, max_col=c2):
         for c in row:
             if _txt(c.value):
                 out.append(_txt(c.value))
@@ -172,53 +204,94 @@ def _dropdowns(wb, ws, header_row):
     return by_col
 
 
+def _sheet_score(ws):
+    n = ws.title.lower()
+    bonus = 1000 if 'fill' in n else 0
+    penalty = 5000 if any(w in n for w in SKIP_SHEET_WORDS) else 0
+    return bonus - penalty
+
+
+def _info_row(ws, r):
+    """Rows such as 'Tutorial Link' sit between the headings and the first data row."""
+    for c in ws[r]:
+        if c.hyperlink is not None:
+            return True
+        if isinstance(c.value, str) and c.value.strip().lower().startswith(('tutorial', 'watch explainer')):
+            return True
+    return False
+
+
 def inspect_template(data, sheet=None):
     wb = _open(data)
     names = [s.title for s in wb.worksheets if s.sheet_state == 'visible']
     if sheet and sheet not in names:
         raise GenError('Sheet "%s" is not in this file.' % sheet)
-    pick, pick_row, pick_n = None, None, 0
+    pick, pick_row, pick_key = None, None, None
     for s in wb.worksheets:
         if s.sheet_state != 'visible' or (sheet and s.title != sheet):
             continue
         r, n = _header_row(s)
-        if r and n > pick_n:
-            pick, pick_row, pick_n = s, r, n
+        if not r:
+            continue
+        key = (_sheet_score(s) if not sheet else 0, n)
+        if pick_key is None or key > pick_key:
+            pick, pick_row, pick_key = s, r, key
     if not pick:
         raise GenError('No column headings were found. Is this the Meesho catalog template?')
     ws, header = pick, pick_row
     drop = _dropdowns(wb, ws, header)
+    data_start = header + 1
+    while data_start <= ws.max_row and _info_row(ws, data_start):
+        data_start += 1
     cols, warnings = [], []
     any_marker = False
     for c in ws[header]:
-        name = _txt(c.value)
-        if not name:
+        name = _first_line(c.value)
+        if not name or _is_formula(name):
             continue
-        req = None
+        req, locked = None, False
         if '*' in name:
             req = True
-        else:
-            for r in range(1, header):
-                t = _txt(ws.cell(row=r, column=c.column).value).lower()
-                if 'optional' in t:
-                    req = False
-                elif 'mandatory' in t or 'required' in t:
-                    req = True
+        for r in range(1, header):
+            t = _txt(ws.cell(row=r, column=c.column).value).lower()
+            if 'do not fill' in t or 'for system use' in t:
+                locked = True
+            elif 'optional' in t or 'recommended' in t:
+                req = False
+            elif 'mandatory' in t or 'required' in t or 'compulsory' in t:
+                req = True
+        if norm(name) in ('error status', 'error message'):
+            locked = True
         if req is not None:
             any_marker = True
-        cols.append({'index': c.column, 'name': name, 'required': bool(req), 'required_detected': req is not None,
-                     'options': drop.get(c.column, [])[:200], 'mapped_to': auto_map(name), 'fixed_value': ''})
+        sample = ws.cell(row=data_start, column=c.column).value
+        cols.append({'index': c.column, 'name': name,
+                     'required': bool(req) and not locked, 'required_detected': req is not None,
+                     'locked': locked, 'auto': _is_formula(sample), 'hint': _rest(c.value),
+                     'options': drop.get(c.column, [])[:1000],
+                     'mapped_to': None if locked or _is_formula(sample) else auto_map(name), 'fixed_value': ''})
+    if len([c for c in cols if not c['locked']]) < 2:
+        raise GenError('No usable column headings were found. Is this the Meesho catalog template?')
     if not any_marker:
         warnings.append('Could not tell which columns are mandatory in this template. Tick the mandatory ones yourself.')
-    sample = 0
-    for r in range(header + 1, min(ws.max_row, header + 20) + 1):
-        if any(_txt(c.value) for c in ws[r]):
-            sample += 1
-    if sample:
-        warnings.append('The template has %d example row(s) under the headings. They are removed in the file we make.' % sample)
+    sample_rows = 0
+    for r in range(data_start, min(ws.max_row, data_start + 20) + 1):
+        if any(_txt(c.value) and not _is_formula(c.value) for c in ws[r]):
+            sample_rows += 1
+    if sample_rows:
+        warnings.append('The template has %d example row(s) under the headings. They are removed in the file we make.' % sample_rows)
+    autos = [c['name'] for c in cols if c['auto']]
+    if autos:
+        warnings.append('These columns are filled by formulas in Meesho\'s template and are left alone: ' + ', '.join(autos) + '.')
     if not any(c['mapped_to'] for c in cols):
         warnings.append('No column could be matched automatically. Choose what each column should contain.')
-    return {'sheet': ws.title, 'sheets': names, 'header_row': header, 'columns': cols, 'warnings': warnings}
+    cap = 0
+    for r in range(data_start, ws.max_row + 1):
+        if any(c.value is not None for c in ws[r]) or any(
+                rng.min_row <= r <= rng.max_row for dv in ws.data_validations.dataValidation for rng in dv.sqref.ranges):
+            cap = r - data_start + 1
+    return {'sheet': ws.title, 'sheets': names, 'header_row': header, 'data_start_row': data_start,
+            'capacity': cap, 'columns': cols, 'warnings': warnings}
 
 
 # ------------------------------------------------------------- product -> values
@@ -291,12 +364,21 @@ def build_rows(template, products):
     # Template-level checks first (reported once, not per row).
     tmpl_block = False
     mapped = {c['mapped_to'] for c in cols if c.get('mapped_to')}
+    img_mode = template.get('image_mode', 'none')
     for c in cols:
+        if c.get('locked') or c.get('auto'):
+            continue
         if c.get('required') and not c.get('mapped_to') and _is_blank(c.get('fixed_value')):
             issue('block', None, 'Required column "%s" has no source. Match it to one of our fields, or type a fixed value.' % c['name'], c['name'])
             tmpl_block = True
     if not any(m.startswith('image_') for m in mapped):
         issue('warn', None, 'No photo-link column is matched, so photos are not included in the file.')
+    elif img_mode == 'none':
+        issue('warn', None, 'Photo columns are left empty. Meesho asks for links made by its own image uploader '
+                            '(Google Drive links are refused). Upload your edited photos there and paste the links.')
+    elif img_mode == 'signed_url':
+        issue('warn', None, 'Photo columns hold temporary links to your private photos. Meesho says it wants links made '
+                            'by its own image uploader, so these may be rejected at quality check.')
     if 'variant_sku' not in mapped and 'sku' not in mapped:
         issue('warn', None, 'No SKU column is matched, so SKUs are not included in the file.')
     if tmpl_block:
@@ -314,7 +396,7 @@ def build_rows(template, products):
             issue('block', prod, 'No sizes saved for this product.')
         if p.get('unconfirmed'):
             issue('warn', prod, 'AI suggestion(s) not confirmed were left out: ' + ', '.join(sorted(p['unconfirmed'])))
-        has_img_col = any(m.startswith('image_') for m in mapped)
+        has_img_col = any(m.startswith('image_') for m in mapped) and img_mode != 'none'
         if has_img_col and not p['images']:
             issue('block', prod, 'No edited photo found. Process the photos first.')
         if len(issues) > before and any(i['level'] == 'block' for i in issues[before:]):
@@ -324,8 +406,12 @@ def build_rows(template, products):
         for v in p['variants']:
             cells = {}
             for c in cols:
+                if c.get('locked') or c.get('auto'):
+                    continue
                 f = c.get('mapped_to')
                 val = value_for(f, p, v) if f else ''
+                if f and f.startswith('image_') and img_mode == 'none':
+                    continue
                 if _is_blank(val) and not _is_blank(c.get('fixed_value')):
                     val = c['fixed_value'].strip()
                 if f in NUMERIC and not _is_blank(val):
@@ -357,6 +443,10 @@ def build_rows(template, products):
                     and _num(by['price']) > _num(by['mrp']):
                 issue('block', prod, 'Size %s: selling price is higher than MRP.' % v.get('size'), None)
                 prod_ok = False
+            elif 'mrp' in by and 'price' in by and not _is_blank(by['mrp']) and not _is_blank(by['price']) \
+                    and _num(by['price']) == _num(by['mrp']):
+                issue('block', prod, 'Size %s: Meesho asks for a price lower than MRP; yours is equal.' % v.get('size'), None)
+                prod_ok = False
             if 'stock' in by and not _is_blank(by['stock']) and (_num(by['stock']) < 0 or _num(by['stock']) != int(_num(by['stock']))):
                 issue('block', prod, 'Size %s: stock must be a whole number, 0 or more.' % v.get('size'), None)
                 prod_ok = False
@@ -383,30 +473,38 @@ def write_xlsx(template_bytes, template, rows, clear_examples=True):
     wb = _open(template_bytes)
     ws = wb[template['sheet_name']] if template.get('sheet_name') in wb.sheetnames else wb.worksheets[0]
     header = int(template['header_row'])
+    start = int(template.get('data_start_row') or header + 1)
     last = max(c['index'] for c in template['columns'])
     if clear_examples:
-        for r in range(header + 1, ws.max_row + 1):
+        for r in range(start, ws.max_row + 1):
             for col in range(1, last + 1):
-                ws.cell(row=r, column=col).value = None
-    r = header + 1
+                cell = ws.cell(row=r, column=col)
+                if not _is_formula(cell.value):  # Meesho's own formulas stay
+                    cell.value = None
+    r = start
     for row in rows:
         for idx, val in row['cells'].items():
-            ws.cell(row=r, column=int(idx)).value = None if _is_blank(val) else val
+            cell = ws.cell(row=r, column=int(idx))
+            if _is_blank(val):
+                if not _is_formula(cell.value):
+                    cell.value = None
+            else:
+                cell.value = val
         r += 1
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()
 
 
-def read_back(xlsx_bytes, header_row, sheet_name=None):
+def read_back(xlsx_bytes, header_row, sheet_name=None, data_start=None):
     """Reads a generated file again (used by the tests and the 'check file' step)."""
     wb = openpyxl.load_workbook(io.BytesIO(xlsx_bytes))
     ws = wb[sheet_name] if sheet_name in wb.sheetnames else wb.worksheets[0]
-    heads = {c.column: _txt(c.value) for c in ws[header_row] if _txt(c.value)}
+    heads = {c.column: _first_line(c.value) for c in ws[header_row] if _first_line(c.value)}
     out = []
-    for r in range(header_row + 1, ws.max_row + 1):
+    for r in range(data_start or header_row + 1, ws.max_row + 1):
         row = {h: ws.cell(row=r, column=ci).value for ci, h in heads.items()}
-        if any(not _is_blank(x) for x in row.values()):
+        if any(not _is_blank(x) and not _is_formula(x) for x in row.values()):
             out.append(row)
     return out
 
@@ -427,7 +525,8 @@ def inspect_and_save(supa, user_id, category, storage_path, original_name, sheet
     data = supa.download(BUCKET_FILES, storage_path)
     info = inspect_template(data, sheet)
     row = {'user_id': user_id, 'category': category, 'original_name': original_name, 'storage_path': storage_path,
-           'sheet_name': info['sheet'], 'header_row': info['header_row'], 'columns': info['columns'],
+           'sheet_name': info['sheet'], 'header_row': info['header_row'], 'data_start_row': info['data_start_row'],
+           'columns': info['columns'],
            'warnings': info['warnings'], 'updated_at': datetime.datetime.now(datetime.timezone.utc).isoformat()}
     supa.upsert('catalog_templates', [row], 'user_id,category')
     info['fields'] = field_list()
@@ -465,18 +564,20 @@ def load_products(supa, product_ids):
 
 def attach_images(supa, products, image_mode):
     for p in products:
-        if image_mode == 'filename':
+        if image_mode == 'none':
+            p['images'] = []
+        elif image_mode == 'filename':
             p['images'] = [x.rsplit('/', 1)[-1] for x in p['image_paths']]
         else:
             p['images'] = [supa.sign(BUCKET_PHOTOS, x, SIGN_SECONDS) for x in p['image_paths']]
 
 
-def generate(supa, user_id, category, product_ids, image_mode='signed_url'):
+def generate(supa, user_id, category, product_ids, image_mode='none'):
     if category not in CATEGORIES:
         raise GenError('Unknown category.')
     if not product_ids:
         raise GenError('Choose at least one product.')
-    if image_mode not in ('signed_url', 'filename'):
+    if image_mode not in ('none', 'signed_url', 'filename'):
         raise GenError('Unknown photo mode.')
     rows_t = supa.select('catalog_templates', 'category=eq.%s&select=*' % category)
     if not rows_t:
@@ -488,6 +589,7 @@ def generate(supa, user_id, category, product_ids, image_mode='signed_url'):
         raise GenError('Products not found.')
     attach_images(supa, products, image_mode)
     tpl['category'] = category
+    tpl['image_mode'] = image_mode
     rows, issues = build_rows(tpl, products)
     ok_products = {r['product_id'] for r in rows}
     status = 'ok' if rows and len(ok_products) == len(products) and not any(i['level'] == 'block' for i in issues) \

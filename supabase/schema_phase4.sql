@@ -8,11 +8,14 @@ create table if not exists catalog_templates (
   storage_path text not null,
   sheet_name text,
   header_row int not null check (header_row >= 1),
+  data_start_row int,
   columns jsonb not null default '[]'::jsonb,
   warnings jsonb not null default '[]'::jsonb,
   updated_at timestamptz not null default now(),
   primary key (user_id, category)
 );
+
+alter table catalog_templates add column if not exists data_start_row int;
 
 create table if not exists catalog_exports (
   id uuid primary key default gen_random_uuid(),

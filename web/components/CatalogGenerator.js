@@ -19,7 +19,7 @@ export default function CatalogGenerator({ onBack }) {
   const [dirty, setDirty] = useState(false);
   const [products, setProducts] = useState([]);
   const [picked, setPicked] = useState({});
-  const [mode, setMode] = useState('signed_url');
+  const [mode, setMode] = useState('none');
   const [result, setResult] = useState(null);
   const [history, setHistory] = useState([]);
   const [busy, setBusy] = useState('');
@@ -168,22 +168,38 @@ export default function CatalogGenerator({ onBack }) {
             <div key={c.index} style={{ borderTop: '1px solid var(--line)', paddingTop: 10, marginTop: 10 }}>
               <div className='row'>
                 <div className='title grow'>{c.name}</div>
-                <label className='muted' style={{ whiteSpace: 'nowrap' }}>
-                  <input type='checkbox' checked={!!c.required} onChange={(e) => setCol(c.index, { required: e.target.checked })} /> Mandatory
-                </label>
+                {!c.locked && !c.auto && (
+                  <label className='muted' style={{ whiteSpace: 'nowrap' }}>
+                    <input type='checkbox' checked={!!c.required} onChange={(e) => setCol(c.index, { required: e.target.checked })} /> Mandatory
+                  </label>
+                )}
               </div>
-              <select value={c.mapped_to || ''} onChange={(e) => setCol(c.index, { mapped_to: e.target.value || null })}>
-                <option value=''>Nothing / fixed value</option>
-                {MAP_FIELDS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
-              </select>
-              <input
-                type='text'
-                placeholder={c.mapped_to ? 'Fixed value if we have no data (optional)' : 'Fixed value for every row (optional)'}
-                value={c.fixed_value || ''}
-                onChange={(e) => setCol(c.index, { fixed_value: e.target.value })}
-              />
-              {c.options && c.options.length > 0 && (
-                <p className='muted'>Template list: {c.options.slice(0, 8).join(', ')}{c.options.length > 8 ? ' ...' : ''}</p>
+              {c.locked && <p className='muted'>System column. We never fill it.</p>}
+              {c.auto && <p className='muted'>Meesho's template fills this with its own formula. We leave it alone.</p>}
+              {!c.locked && !c.auto && (
+                <div>
+                  {c.hint && <p className='muted'>{c.hint.slice(0, 140)}{c.hint.length > 140 ? '...' : ''}</p>}
+                  <select value={c.mapped_to || ''} onChange={(e) => setCol(c.index, { mapped_to: e.target.value || null })}>
+                    <option value=''>Nothing / fixed value</option>
+                    {MAP_FIELDS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+                  </select>
+                  {c.options && c.options.length > 0 && !c.mapped_to ? (
+                    <select value={c.fixed_value || ''} onChange={(e) => setCol(c.index, { fixed_value: e.target.value })}>
+                      <option value=''>Choose the value for every row...</option>
+                      {c.options.slice(0, 300).map((o) => <option key={o} value={o}>{o}</option>)}
+                    </select>
+                  ) : (
+                    <input
+                      type='text'
+                      placeholder={c.mapped_to ? 'Fixed value if we have no data (optional)' : 'Fixed value for every row (optional)'}
+                      value={c.fixed_value || ''}
+                      onChange={(e) => setCol(c.index, { fixed_value: e.target.value })}
+                    />
+                  )}
+                  {c.options && c.options.length > 0 && c.mapped_to && (
+                    <p className='muted'>Meesho's allowed values: {c.options.slice(0, 8).join(', ')}{c.options.length > 8 ? ' ...' : ''}</p>
+                  )}
+                </div>
               )}
             </div>
           ))}
@@ -209,13 +225,14 @@ export default function CatalogGenerator({ onBack }) {
           <div className='field'>
             <label>Photos in the file</label>
             <select value={mode} onChange={(e) => setMode(e.target.value)}>
-              <option value='signed_url'>Temporary links (valid 7 days)</option>
+              <option value='none'>Leave photo columns empty (recommended)</option>
+              <option value='signed_url'>Temporary links to my private photos (7 days)</option>
               <option value='filename'>File names only</option>
             </select>
             <p className='muted'>
-              Your photos are private. A temporary link lets Meesho fetch a photo for 7 days. I have not been able to
-              confirm whether Meesho accepts links or wants the photo files uploaded separately, so check this on
-              your first real upload.
+              Meesho's template says photo links must be made with Meesho's own image uploader in the Supplier
+              Panel, and Google Drive links are refused. So the safe way is to upload your edited photos there and paste
+              the links into the downloaded file. Temporary links may be rejected at quality check.
             </p>
           </div>
           <button className='btn' disabled={!!busy} onClick={generate}>Check and create Excel file</button>

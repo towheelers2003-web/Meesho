@@ -106,7 +106,7 @@ def inspect_template(req: InspectRequest, authorization: str = Header(default=''
 class GenerateRequest(BaseModel):
     category: str
     product_ids: List[str]
-    image_mode: str = 'signed_url'
+    image_mode: str = 'none'
 
 
 @app.post('/catalog/generate')
