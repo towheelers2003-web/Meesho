@@ -51,6 +51,10 @@ class Supa:
     def insert(self, table, row):
         return self._json('POST', '/rest/v1/' + table, row, prefer='return=representation')[0]
 
+    def insert_many(self, table, rows):
+        """Insert several rows in one call and return them."""
+        return self._json('POST', '/rest/v1/' + table, rows, prefer='return=representation') or [] if rows else []
+
     def upsert(self, table, rows, on_conflict):
         """Insert rows, or update the existing row with the same `on_conflict` columns."""
         if rows:

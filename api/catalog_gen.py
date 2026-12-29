@@ -607,4 +607,4 @@ def generate(supa, user_id, category, product_ids, image_mode='none'):
         'product_count': len(ok_products), 'row_count': len(rows), 'issues': issues[:200]})
     return {'export_id': rec.get('id') if isinstance(rec, dict) else None, 'status': status, 'file_name': file_name,
             'storage_path': path, 'product_count': len(ok_products), 'row_count': len(rows), 'issues': issues[:200],
-            'skipped': len(products) - len(ok_products)}
+            'skipped': len(products) - len(ok_products), 'ok_product_ids': sorted(ok_products)}

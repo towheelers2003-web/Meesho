@@ -85,3 +85,16 @@ export function inspectTemplate(category, storagePath, originalName, sheet) {
 export function generateCatalog(category, productIds, imageMode) {
   return postJson('/catalog/generate', { category, product_ids: productIds, image_mode: imageMode || 'signed_url' });
 }
+
+// Phase 5: upload tracking. We never upload to Meesho for you; these calls only track your own steps.
+export function queueUpload(category, productIds, imageMode) {
+  return postJson('/uploads/queue', { category, product_ids: productIds, image_mode: imageMode || 'none' });
+}
+
+export function uploadAction(itemIds, action, meeshoRef, note) {
+  return postJson('/uploads/action', { item_ids: itemIds, action, meesho_ref: meeshoRef || null, note: note || null });
+}
+
+export function importUploadResult(batchId, storagePath, originalName) {
+  return postJson('/uploads/import-result', { batch_id: batchId, storage_path: storagePath, original_name: originalName || null });
+}

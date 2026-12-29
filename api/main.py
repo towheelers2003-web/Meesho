@@ -9,6 +9,7 @@ import image_pipeline as P
 import catalog_ai
 import catalog_gen
 import job
+import upload_mgr
 from supa import Supa, SupaError
 
 SUPABASE_URL = os.environ['SUPABASE_URL']
@@ -114,6 +115,58 @@ def generate_catalog(req: GenerateRequest, authorization: str = Header(default='
     supa, user = _auth(authorization)
     try:
         return catalog_gen.generate(supa, user['id'], req.category, req.product_ids, req.image_mode)
+    except catalog_gen.GenError as e:
+        raise HTTPException(e.status, str(e))
+    except SupaError as e:
+        raise HTTPException(502, 'Database error: ' + str(e))
+
+
+class QueueRequest(BaseModel):
+    category: str
+    product_ids: List[str]
+    image_mode: str = 'none'
+
+
+@app.post('/uploads/queue')
+def uploads_queue(req: QueueRequest, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    try:
+        return upload_mgr.queue_batch(supa, user['id'], req.category, req.product_ids, req.image_mode)
+    except catalog_gen.GenError as e:
+        raise HTTPException(e.status, str(e))
+    except SupaError as e:
+        raise HTTPException(502, 'Database error: ' + str(e))
+
+
+class ActionRequest(BaseModel):
+    item_ids: List[str]
+    action: str
+    meesho_ref: Optional[str] = None
+    note: Optional[str] = None
+
+
+@app.post('/uploads/action')
+def uploads_action(req: ActionRequest, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    try:
+        return upload_mgr.act(supa, user['id'], req.item_ids, req.action, req.meesho_ref, req.note)
+    except catalog_gen.GenError as e:
+        raise HTTPException(e.status, str(e))
+    except SupaError as e:
+        raise HTTPException(502, 'Database error: ' + str(e))
+
+
+class ResultRequest(BaseModel):
+    batch_id: str
+    storage_path: str
+    original_name: Optional[str] = None
+
+
+@app.post('/uploads/import-result')
+def uploads_import_result(req: ResultRequest, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    try:
+        return upload_mgr.import_result(supa, user['id'], req.batch_id, req.storage_path, req.original_name)
     except catalog_gen.GenError as e:
         raise HTTPException(e.status, str(e))
     except SupaError as e:
