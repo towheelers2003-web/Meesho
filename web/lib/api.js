@@ -172,3 +172,32 @@ export async function getOrderAlerts() {
   if (!res.ok) throw new Error('Server error ' + res.status);
   return res.json();
 }
+
+// Phase 9: returns and payments. We never start a refund or payment. Money values come only from your files or what you type.
+async function getJson(path) {
+  if (!API) throw new Error('NEXT_PUBLIC_API_URL is not set in Vercel');
+  const t = await token();
+  if (!t) throw new Error('Please sign in again');
+  const res = await fetch(API + path, { headers: { Authorization: 'Bearer ' + t } });
+  if (!res.ok) {
+    let msg = 'Server error ' + res.status;
+    try { const j = await res.json(); if (j.detail) msg = j.detail; } catch (e) { /* ignore */ }
+    throw new Error(msg);
+  }
+  return res.json();
+}
+
+export const createReturn = (orderRef, sku, qty, kind, reason) => postJson('/returns/create', { order_ref: orderRef, sku, qty, kind, reason: reason || null });
+export const receiveReturn = (id) => postJson('/returns/receive', { return_id: id });
+export const cancelReturn = (id) => postJson('/returns/cancel', { return_id: id });
+export const inspectReturn = (id, good, damaged, lost) => postJson('/returns/inspect', { return_id: id, good, damaged, lost });
+export const returnsSummary = () => getJson('/returns/summary');
+
+export const inspectStatement = (path, name) => postJson('/finance/inspect', { storage_path: path, original_name: name || null });
+export const importStatement = (path, name, mapping, dateOrder, dryRun) =>
+  postJson('/finance/import', { storage_path: path, original_name: name || null, mapping, date_order: dateOrder, dry_run: !!dryRun });
+export const addPayment = (p) => postJson('/finance/manual', p);
+export const deleteImport = (id) => postJson('/finance/delete-import', { import_id: id });
+export const compareOrders = () => getJson('/finance/compare');
+export const financeReport = (group, from, to) =>
+  getJson('/finance/report?group=' + group + (from ? '&date_from=' + from : '') + (to ? '&date_to=' + to : ''));

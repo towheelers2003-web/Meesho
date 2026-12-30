@@ -31,6 +31,14 @@ OPS = {
     'write_off_damaged': ('write_off_damaged', lambda n: (0, 0, -n)),
     'return_restock': ('return_restock', lambda n: (n, 0, 0)),
 }
+# Returned parcels wait in a separate "hold" bucket until the seller has inspected them (Phase 9 only).
+# op: (db kind, available delta, reserved delta, damaged delta, hold delta)
+HOLD_OPS = {
+    'return_receive': ('return_receive', lambda n: (0, 0, 0, n)),
+    'return_good': ('return_good', lambda n: (n, 0, 0, -n)),
+    'return_damaged': ('return_damaged', lambda n: (0, 0, n, -n)),
+    'return_lost': ('return_lost', lambda n: (0, 0, 0, -n)),
+}
 SELLER_OPS = ('add', 'remove', 'reserve', 'release', 'damage', 'restore_damaged', 'write_off_damaged', 'set_available')
 SELLER_SOURCES = ('seller', 'bulk')
 MAX_QTY = 100000
@@ -58,10 +66,12 @@ def _variant(supa, variant_id):
 
 
 def _call(supa, variant_id, kind, d, reason, source, ref):
+    args = {'p_variant': variant_id, 'p_kind': kind, 'p_d_avail': d[0], 'p_d_res': d[1], 'p_d_dmg': d[2],
+            'p_reason': (reason or '')[:200] or None, 'p_source': source, 'p_ref': ref}
+    if len(d) > 3 and d[3]:
+        args['p_d_hold'] = d[3]
     try:
-        return supa.rpc('apply_stock_movement', {
-            'p_variant': variant_id, 'p_kind': kind, 'p_d_avail': d[0], 'p_d_res': d[1], 'p_d_dmg': d[2],
-            'p_reason': (reason or '')[:200] or None, 'p_source': source, 'p_ref': ref})
+        return supa.rpc('apply_stock_movement', args)
     except SupaError as e:
         raise GenError(_friendly(e))
 
@@ -74,8 +84,11 @@ def move(supa, user_id, variant_id, op, qty, reason=None, source='seller', ref=N
         if ref:
             raise GenError('A seller change cannot carry an order reference.')
     elif source in ('order_event', 'return_event'):
-        if op not in OPS or not ref:
+        allowed = OPS if source == 'order_event' else dict(OPS, **HOLD_OPS)
+        if op not in allowed or not ref:
             raise GenError('Order and return events need an action and an order reference.')
+        if source == 'order_event' and op in HOLD_OPS:
+            raise GenError('Returned stock can only be moved by the returns module.')
     else:
         raise GenError('Unknown source.')
     v = _variant(supa, variant_id)
@@ -87,7 +100,7 @@ def move(supa, user_id, variant_id, op, qty, reason=None, source='seller', ref=N
                     'damaged': v['damaged'], 'unchanged': True}
         return _call(supa, variant_id, 'adjust', (delta, 0, 0), reason or 'Set to %d' % qty, source, ref)
     n = _qty(qty)
-    kind, fn = OPS[op]
+    kind, fn = (HOLD_OPS.get(op) or OPS[op]) if source == 'return_event' else OPS[op]
     return _call(supa, variant_id, kind, fn(n), reason, source, ref)
 
 

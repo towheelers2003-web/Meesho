@@ -60,6 +60,8 @@ class DB(FakeSupa):
                     r['product_id'] == row['product_id'] and r['status'] in self.live
                     for r in self.tables.get('upload_items', [])):
                 raise Exception('duplicate key value violates unique constraint one_live_upload_per_product')
+        if table == 'returns':
+            row.setdefault('status', 'open'); row.setdefault('updated_at', '2026-12-29T00:00:00+00:00')
         if table == 'orders':  # the real database fills these in
             row.setdefault('status', 'new'); row.setdefault('stock_state', 'none'); row.setdefault('qty', 1)
             row.setdefault('created_at', '2026-12-29T00:00:00+00:00')
@@ -68,6 +70,10 @@ class DB(FakeSupa):
 
     def insert_many(self, table, rows):
         return [self.insert(table, r) for r in rows]
+
+    def delete(self, table, query):
+        gone = {id(r) for r in self._rows(table, query)}
+        self.tables[table] = [r for r in self.tables.get(table, []) if id(r) not in gone]
 
     def update(self, table, query, patch):
         for r in self._rows(table, query):

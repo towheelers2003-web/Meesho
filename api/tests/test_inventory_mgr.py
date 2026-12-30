@@ -36,22 +36,25 @@ class InvDB(DB):
                 m['source'] == a['p_source'] and m['ref'] == a['p_ref'] and m['kind'] == a['p_kind'] and m['variant_id'] == v['id']
                 for m in self.tables.get('stock_movements', [])):
             return {'duplicate': True, 'sku': v['sku'], 'available': v['stock'], 'reserved': v['reserved'], 'damaged': v['damaged']}
+        v.setdefault('returned_hold', 0)
         for key, d, name in (('stock', a['p_d_avail'], 'available'), ('reserved', a['p_d_res'], 'reserved'),
-                             ('damaged', a['p_d_dmg'], 'damaged')):
+                             ('damaged', a['p_d_dmg'], 'damaged'), ('returned_hold', a.get('p_d_hold', 0), 'returned (waiting for inspection)')):
             if v[key] + d < 0:
                 raise SupaError('POST rpc -> 400 {"message":"Not enough %s stock for %s (have %d, need %d)"}' % (name, v['sku'], v[key], -d))
         v['stock'] += a['p_d_avail']; v['reserved'] += a['p_d_res']; v['damaged'] += a['p_d_dmg']
+        v['returned_hold'] += a.get('p_d_hold', 0)
         self.tables.setdefault('stock_movements', []).append(
             {'variant_id': v['id'], 'kind': a['p_kind'], 'source': a['p_source'], 'ref': a['p_ref'],
              'd': (a['p_d_avail'], a['p_d_res'], a['p_d_dmg']), 'reason': a['p_reason']})
-        return {'duplicate': False, 'sku': v['sku'], 'available': v['stock'], 'reserved': v['reserved'], 'damaged': v['damaged']}
+        return {'duplicate': False, 'sku': v['sku'], 'available': v['stock'], 'reserved': v['reserved'],
+                'damaged': v['damaged'], 'hold': v['returned_hold']}
 
 
 def make():
     fs = setup(2)
     fs.__class__ = InvDB
     for n, v in enumerate(fs.tables['product_variants']):
-        v.update({'id': '10000000-0000-0000-0000-%012d' % n, 'stock': 10, 'reserved': 0, 'damaged': 0, 'low_stock_at': 5})
+        v.update({'id': '10000000-0000-0000-0000-%012d' % n, 'stock': 10, 'reserved': 0, 'damaged': 0, 'returned_hold': 0, 'low_stock_at': 5})
     return fs
 
 

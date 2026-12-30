@@ -13,6 +13,8 @@ import upload_mgr
 import status_mgr
 import inventory_mgr
 import orders_mgr
+import returns_mgr
+import finance_mgr
 from supa import Supa, SupaError
 
 SUPABASE_URL = os.environ['SUPABASE_URL']
@@ -338,3 +340,105 @@ def orders_summary(date_from: Optional[str] = None, date_to: Optional[str] = Non
                    authorization: str = Header(default='')):
     supa, user = _auth(authorization)
     return _run(lambda: orders_mgr.summary(supa, date_from, date_to, category))
+
+
+class ReturnCreate(BaseModel):
+    order_ref: str
+    sku: str
+    qty: int
+    kind: str
+    reason: Optional[str] = None
+
+
+@app.post('/returns/create')
+def returns_create(req: ReturnCreate, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: returns_mgr.create(supa, user['id'], req.order_ref, req.sku, req.qty, req.kind, req.reason))
+
+
+class ReturnRef(BaseModel):
+    return_id: str
+
+
+@app.post('/returns/receive')
+def returns_receive(req: ReturnRef, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: returns_mgr.receive(supa, user['id'], req.return_id))
+
+
+@app.post('/returns/cancel')
+def returns_cancel(req: ReturnRef, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: returns_mgr.cancel(supa, user['id'], req.return_id))
+
+
+class ReturnInspect(BaseModel):
+    return_id: str
+    good: int
+    damaged: int
+    lost: int
+
+
+@app.post('/returns/inspect')
+def returns_inspect(req: ReturnInspect, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: returns_mgr.inspect(supa, user['id'], req.return_id, req.good, req.damaged, req.lost))
+
+
+@app.get('/returns/summary')
+def returns_summary(authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: returns_mgr.summary(supa))
+
+
+@app.post('/finance/inspect')
+def finance_inspect(req: OrderInspect, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: finance_mgr.inspect(supa, user['id'], req.storage_path, req.original_name))
+
+
+@app.post('/finance/import')
+def finance_import(req: OrderImport, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: finance_mgr.import_statement(supa, user['id'], req.storage_path, req.mapping, req.date_order,
+                                                     req.dry_run, req.original_name))
+
+
+class PaymentManual(BaseModel):
+    order_ref: str
+    settlement_date: str
+    net_amount: str
+    gross_sale: Optional[str] = None
+    deductions: Optional[str] = None
+    refund: Optional[str] = None
+    payment_ref: Optional[str] = None
+
+
+@app.post('/finance/manual')
+def finance_manual(req: PaymentManual, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: finance_mgr.add_manual(supa, user['id'], req.order_ref, req.settlement_date, req.net_amount,
+                                               req.gross_sale, req.deductions, req.refund, req.payment_ref))
+
+
+class ImportRef(BaseModel):
+    import_id: str
+
+
+@app.post('/finance/delete-import')
+def finance_delete_import(req: ImportRef, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: finance_mgr.delete_import(supa, user['id'], req.import_id))
+
+
+@app.get('/finance/compare')
+def finance_compare(authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: finance_mgr.compare(supa))
+
+
+@app.get('/finance/report')
+def finance_report(group: str = 'day', date_from: Optional[str] = None, date_to: Optional[str] = None,
+                   authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: finance_mgr.report(supa, group, date_from, date_to))
