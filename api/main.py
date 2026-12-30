@@ -10,6 +10,7 @@ import catalog_ai
 import catalog_gen
 import job
 import upload_mgr
+import status_mgr
 from supa import Supa, SupaError
 
 SUPABASE_URL = os.environ['SUPABASE_URL']
@@ -171,3 +172,49 @@ def uploads_import_result(req: ResultRequest, authorization: str = Header(defaul
         raise HTTPException(e.status, str(e))
     except SupaError as e:
         raise HTTPException(502, 'Database error: ' + str(e))
+
+
+class StatusRequest(BaseModel):
+    product_id: str
+    status: str
+    meesho_text: Optional[str] = None
+    reason: Optional[str] = None
+
+
+class ProductRef(BaseModel):
+    product_id: str
+
+
+def _run(fn):
+    try:
+        return fn()
+    except catalog_gen.GenError as e:
+        raise HTTPException(e.status, str(e))
+    except catalog_ai.AIError as e:
+        raise HTTPException(e.status, str(e))
+    except SupaError as e:
+        raise HTTPException(502, 'Database error: ' + str(e))
+
+
+@app.post('/status/set')
+def status_set(req: StatusRequest, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: status_mgr.set_status(supa, user['id'], req.product_id, req.status, req.meesho_text, req.reason))
+
+
+@app.post('/status/check')
+def status_check(req: ProductRef, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: status_mgr.check(supa, req.product_id))
+
+
+@app.post('/status/suggest')
+def status_suggest(req: ProductRef, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: status_mgr.suggest(supa, req.product_id))
+
+
+@app.get('/status/alerts')
+def status_alerts(authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: {'alerts': status_mgr.alerts(supa)})

@@ -98,3 +98,25 @@ export function uploadAction(itemIds, action, meeshoRef, note) {
 export function importUploadResult(batchId, storagePath, originalName) {
   return postJson('/uploads/import-result', { batch_id: batchId, storage_path: storagePath, original_name: originalName || null });
 }
+
+// Phase 6: catalog status. Statuses are written by the seller; we do not read them from Meesho.
+export function setCatalogStatus(productId, status, meeshoText, reason) {
+  return postJson('/status/set', { product_id: productId, status, meesho_text: meeshoText || null, reason: reason || null });
+}
+
+export function checkCatalog(productId) {
+  return postJson('/status/check', { product_id: productId });
+}
+
+export function suggestFix(productId) {
+  return postJson('/status/suggest', { product_id: productId });
+}
+
+export async function getAlerts() {
+  if (!API) throw new Error('NEXT_PUBLIC_API_URL is not set in Vercel');
+  const t = await token();
+  if (!t) throw new Error('Please sign in again');
+  const res = await fetch(API + '/status/alerts', { headers: { Authorization: 'Bearer ' + t } });
+  if (!res.ok) throw new Error('Server error ' + res.status);
+  return res.json();
+}
