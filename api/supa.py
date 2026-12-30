@@ -51,6 +51,10 @@ class Supa:
     def insert(self, table, row):
         return self._json('POST', '/rest/v1/' + table, row, prefer='return=representation')[0]
 
+    def rpc(self, fn, args):
+        """Calls a database function (used for atomic stock moves)."""
+        return self._json('POST', '/rest/v1/rpc/' + fn, args)
+
     def insert_many(self, table, rows):
         """Insert several rows in one call and return them."""
         return self._json('POST', '/rest/v1/' + table, rows, prefer='return=representation') or [] if rows else []

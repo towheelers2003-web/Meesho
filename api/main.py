@@ -11,6 +11,7 @@ import catalog_gen
 import job
 import upload_mgr
 import status_mgr
+import inventory_mgr
 from supa import Supa, SupaError
 
 SUPABASE_URL = os.environ['SUPABASE_URL']
@@ -218,3 +219,44 @@ def status_suggest(req: ProductRef, authorization: str = Header(default='')):
 def status_alerts(authorization: str = Header(default='')):
     supa, user = _auth(authorization)
     return _run(lambda: {'alerts': status_mgr.alerts(supa)})
+
+
+class MoveRequest(BaseModel):
+    variant_id: str
+    op: str
+    qty: int
+    reason: Optional[str] = None
+
+
+@app.post('/inventory/move')
+def inventory_move(req: MoveRequest, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: inventory_mgr.move(supa, user['id'], req.variant_id, req.op, req.qty, req.reason))
+
+
+class ThresholdRequest(BaseModel):
+    variant_id: str
+    low_stock_at: int
+
+
+@app.post('/inventory/threshold')
+def inventory_threshold(req: ThresholdRequest, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: inventory_mgr.set_threshold(supa, req.variant_id, req.low_stock_at))
+
+
+class BulkRequest(BaseModel):
+    csv_text: str
+    apply: bool = False
+
+
+@app.post('/inventory/bulk')
+def inventory_bulk(req: BulkRequest, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: inventory_mgr.bulk(supa, user['id'], req.csv_text, req.apply))
+
+
+@app.get('/inventory/report')
+def inventory_report(group: str = 'product', authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: inventory_mgr.report(supa, group))

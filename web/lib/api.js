@@ -120,3 +120,29 @@ export async function getAlerts() {
   if (!res.ok) throw new Error('Server error ' + res.status);
   return res.json();
 }
+
+// Phase 7: inventory. All stock changes are made by one database function; these calls only ask for them.
+export function moveStock(variantId, op, qty, reason) {
+  return postJson('/inventory/move', { variant_id: variantId, op, qty, reason: reason || null });
+}
+
+export function setLowStock(variantId, lowStockAt) {
+  return postJson('/inventory/threshold', { variant_id: variantId, low_stock_at: lowStockAt });
+}
+
+export function bulkStock(csvText, apply) {
+  return postJson('/inventory/bulk', { csv_text: csvText, apply: !!apply });
+}
+
+export async function stockReport(group) {
+  if (!API) throw new Error('NEXT_PUBLIC_API_URL is not set in Vercel');
+  const t = await token();
+  if (!t) throw new Error('Please sign in again');
+  const res = await fetch(API + '/inventory/report?group=' + encodeURIComponent(group), { headers: { Authorization: 'Bearer ' + t } });
+  if (!res.ok) {
+    let msg = 'Server error ' + res.status;
+    try { const j = await res.json(); if (j.detail) msg = j.detail; } catch (e) { /* ignore */ }
+    throw new Error(msg);
+  }
+  return res.json();
+}
