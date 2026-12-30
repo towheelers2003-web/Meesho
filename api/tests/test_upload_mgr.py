@@ -60,6 +60,9 @@ class DB(FakeSupa):
                     r['product_id'] == row['product_id'] and r['status'] in self.live
                     for r in self.tables.get('upload_items', [])):
                 raise Exception('duplicate key value violates unique constraint one_live_upload_per_product')
+        if table == 'orders':  # the real database fills these in
+            row.setdefault('status', 'new'); row.setdefault('stock_state', 'none'); row.setdefault('qty', 1)
+            row.setdefault('created_at', '2026-12-29T00:00:00+00:00')
         self.tables.setdefault(table, []).append(row)
         return row
 

@@ -12,6 +12,7 @@ import job
 import upload_mgr
 import status_mgr
 import inventory_mgr
+import orders_mgr
 from supa import Supa, SupaError
 
 SUPABASE_URL = os.environ['SUPABASE_URL']
@@ -260,3 +261,80 @@ def inventory_bulk(req: BulkRequest, authorization: str = Header(default='')):
 def inventory_report(group: str = 'product', authorization: str = Header(default='')):
     supa, user = _auth(authorization)
     return _run(lambda: inventory_mgr.report(supa, group))
+
+
+class OrderInspect(BaseModel):
+    storage_path: str
+    original_name: Optional[str] = None
+
+
+@app.post('/orders/inspect')
+def orders_inspect(req: OrderInspect, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: orders_mgr.inspect(supa, user['id'], req.storage_path, req.original_name))
+
+
+class OrderImport(BaseModel):
+    storage_path: str
+    original_name: Optional[str] = None
+    mapping: dict
+    date_order: str = 'dmy'
+    dry_run: bool = True
+
+
+@app.post('/orders/import')
+def orders_import(req: OrderImport, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: orders_mgr.import_orders(supa, user['id'], req.storage_path, req.mapping, req.date_order,
+                                                 req.dry_run, req.original_name))
+
+
+class OrderManual(BaseModel):
+    order_ref: str
+    sku: str
+    qty: int = 1
+    dispatch_by: Optional[str] = None
+
+
+@app.post('/orders/manual')
+def orders_manual(req: OrderManual, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: orders_mgr.add_manual(supa, user['id'], req.order_ref, req.sku, req.qty, req.dispatch_by))
+
+
+class OrderAction(BaseModel):
+    order_ids: List[str]
+    action: str
+    tracking_id: Optional[str] = None
+    courier: Optional[str] = None
+
+
+@app.post('/orders/action')
+def orders_action(req: OrderAction, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: orders_mgr.act(supa, user['id'], req.order_ids, req.action, req.tracking_id, req.courier))
+
+
+class OrderTracking(BaseModel):
+    order_id: str
+    tracking_id: str
+    courier: Optional[str] = None
+
+
+@app.post('/orders/tracking')
+def orders_tracking(req: OrderTracking, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: orders_mgr.set_tracking(supa, user['id'], req.order_id, req.tracking_id, req.courier))
+
+
+@app.get('/orders/alerts')
+def orders_alerts(authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: {'alerts': orders_mgr.alerts(supa)})
+
+
+@app.get('/orders/summary')
+def orders_summary(date_from: Optional[str] = None, date_to: Optional[str] = None, category: Optional[str] = None,
+                   authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: orders_mgr.summary(supa, date_from, date_to, category))

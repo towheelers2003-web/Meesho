@@ -146,3 +146,29 @@ export async function stockReport(group) {
   }
   return res.json();
 }
+
+// Phase 8: orders. Orders come from a file you download from Meesho or are typed by hand.
+export function inspectOrders(storagePath, originalName) {
+  return postJson('/orders/inspect', { storage_path: storagePath, original_name: originalName || null });
+}
+
+export function importOrders(storagePath, originalName, mapping, dateOrder, dryRun) {
+  return postJson('/orders/import', { storage_path: storagePath, original_name: originalName || null, mapping, date_order: dateOrder, dry_run: !!dryRun });
+}
+
+export function addManualOrder(orderRef, sku, qty, dispatchBy) {
+  return postJson('/orders/manual', { order_ref: orderRef, sku, qty, dispatch_by: dispatchBy || null });
+}
+
+export function orderAction(orderIds, action, trackingId, courier) {
+  return postJson('/orders/action', { order_ids: orderIds, action, tracking_id: trackingId || null, courier: courier || null });
+}
+
+export async function getOrderAlerts() {
+  if (!API) throw new Error('NEXT_PUBLIC_API_URL is not set in Vercel');
+  const t = await token();
+  if (!t) throw new Error('Please sign in again');
+  const res = await fetch(API + '/orders/alerts', { headers: { Authorization: 'Bearer ' + t } });
+  if (!res.ok) throw new Error('Server error ' + res.status);
+  return res.json();
+}

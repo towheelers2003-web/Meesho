@@ -12,6 +12,7 @@ import CatalogGenerator from '../components/CatalogGenerator';
 import UploadQueue from '../components/UploadQueue';
 import CatalogStatus from '../components/CatalogStatus';
 import Inventory from '../components/Inventory';
+import Orders from '../components/Orders';
 
 const TABS = [
   { id: 'home', label: 'Home', icon: '🏠' },
@@ -48,6 +49,7 @@ export default function App() {
   const [showQueue, setShowQueue] = useState(false);
   const [showStatus, setShowStatus] = useState(false);
   const [showInv, setShowInv] = useState(false);
+  const [showOrders, setShowOrders] = useState(false);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -97,6 +99,8 @@ export default function App() {
             onBack={() => { setCatalogId(null); refresh(); }}
             onChanged={refresh}
           />
+        ) : showOrders ? (
+          <Orders onBack={() => setShowOrders(false)} />
         ) : showInv ? (
           <Inventory onBack={() => setShowInv(false)} />
         ) : showStatus ? (
@@ -171,6 +175,7 @@ export default function App() {
                 <button className='btn' onClick={() => setShowQueue(true)}>📋 Upload queue</button>
                 <button className='btn' onClick={() => setShowStatus(true)}>🔎 Catalog status</button>
                 <button className='btn' onClick={() => setShowInv(true)}>📦 Inventory</button>
+                <button className='btn' onClick={() => setShowOrders(true)}>🚚 Orders</button>
                 <button className='btn secondary' onClick={() => setShowSettings(true)}>⚙️ Settings</button>
                 {SOON.map((m) => (
                   <div className='card' key={m.name}>
@@ -192,7 +197,7 @@ export default function App() {
           {TABS.map((t) => (
             <button
               key={t.id}
-              className={'tab' + (tab === t.id && !openId && !catalogId && !showSettings && !showGen && !showQueue && !showStatus && !showInv ? ' active' : '')}
+              className={'tab' + (tab === t.id && !openId && !catalogId && !showSettings && !showGen && !showQueue && !showStatus && !showInv && !showOrders ? ' active' : '')}
               onClick={() => { setOpenId(null); setCatalogId(null); setShowSettings(false); setShowGen(false); setTab(t.id); }}
             >
               <span className='icon'>{t.icon}</span>
