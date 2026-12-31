@@ -201,3 +201,29 @@ export const deleteImport = (id) => postJson('/finance/delete-import', { import_
 export const compareOrders = () => getJson('/finance/compare');
 export const financeReport = (group, from, to) =>
   getJson('/finance/report?group=' + group + (from ? '&date_from=' + from : '') + (to ? '&date_to=' + to : ''));
+
+// ---------------------------------------------------------------- Phase 10: analytics
+function analyticsQuery(f) {
+  const q = [];
+  ['date_from', 'date_to', 'category', 'product_id', 'group'].forEach((k) => { if (f[k]) q.push(k + '=' + encodeURIComponent(f[k])); });
+  return q.join('&');
+}
+export const analyticsOverview = (f) => getJson('/analytics/overview?' + analyticsQuery(f));
+export const addExpense = (e) => postJson('/expenses/add', e);
+export const deleteExpense = (id) => postJson('/expenses/delete', { expense_id: id });
+export async function downloadAnalyticsExcel(f) {
+  if (!API) throw new Error('NEXT_PUBLIC_API_URL is not set in Vercel');
+  const t = await token();
+  if (!t) throw new Error('Please sign in again');
+  const res = await fetch(API + '/analytics/export?' + analyticsQuery(f), { headers: { Authorization: 'Bearer ' + t } });
+  if (!res.ok) {
+    let msg = 'Server error ' + res.status;
+    try { const j = await res.json(); if (j.detail) msg = j.detail; } catch (e) { /* ignore */ }
+    throw new Error(msg);
+  }
+  const blob = await res.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'meesho-report.xlsx';
+  a.click();
+}

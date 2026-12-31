@@ -1,6 +1,6 @@
 import os
 
-from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import List, Optional
@@ -15,6 +15,7 @@ import inventory_mgr
 import orders_mgr
 import returns_mgr
 import finance_mgr
+import analytics_mgr
 from supa import Supa, SupaError
 
 SUPABASE_URL = os.environ['SUPABASE_URL']
@@ -442,3 +443,46 @@ def finance_report(group: str = 'day', date_from: Optional[str] = None, date_to:
                    authorization: str = Header(default='')):
     supa, user = _auth(authorization)
     return _run(lambda: finance_mgr.report(supa, group, date_from, date_to))
+
+
+# ------------------------------------------------------------------ Phase 10: analytics
+@app.get('/analytics/overview')
+def analytics_overview(date_from: Optional[str] = None, date_to: Optional[str] = None, category: Optional[str] = None,
+                       product_id: Optional[str] = None, group: str = 'day', authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: analytics_mgr.overview(supa, date_from or None, date_to or None, category or None,
+                                               product_id or None, group))
+
+
+@app.get('/analytics/export')
+def analytics_export(date_from: Optional[str] = None, date_to: Optional[str] = None, category: Optional[str] = None,
+                     product_id: Optional[str] = None, group: str = 'day', authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    ov = _run(lambda: analytics_mgr.overview(supa, date_from or None, date_to or None, category or None,
+                                             product_id or None, group))
+    return Response(content=analytics_mgr.to_xlsx(ov),
+                    media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'Content-Disposition': 'attachment; filename="meesho-report.xlsx"'})
+
+
+class ExpenseAdd(BaseModel):
+    spent_on: str
+    category: str
+    amount: str
+    note: Optional[str] = None
+
+
+class ExpenseRef(BaseModel):
+    expense_id: str
+
+
+@app.post('/expenses/add')
+def expenses_add(req: ExpenseAdd, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: analytics_mgr.add_expense(supa, user['id'], req.spent_on, req.category, req.amount, req.note))
+
+
+@app.post('/expenses/delete')
+def expenses_delete(req: ExpenseRef, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: analytics_mgr.delete_expense(supa, user['id'], req.expense_id))

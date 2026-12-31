@@ -15,6 +15,7 @@ import Inventory from '../components/Inventory';
 import Orders from '../components/Orders';
 import Returns from '../components/Returns';
 import Payments from '../components/Payments';
+import Analytics from '../components/Analytics';
 
 const TABS = [
   { id: 'home', label: 'Home', icon: '🏠' },
@@ -54,6 +55,7 @@ export default function App() {
   const [showOrders, setShowOrders] = useState(false);
   const [showReturns, setShowReturns] = useState(false);
   const [showPay, setShowPay] = useState(false);
+  const [showAnalytics, setShowAnalytics] = useState(false);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -105,6 +107,8 @@ export default function App() {
           />
         ) : showReturns ? (
           <Returns onBack={() => setShowReturns(false)} />
+        ) : showAnalytics ? (
+          <Analytics onBack={() => setShowAnalytics(false)} />
         ) : showPay ? (
           <Payments onBack={() => setShowPay(false)} />
         ) : showOrders ? (
@@ -186,6 +190,7 @@ export default function App() {
                 <button className='btn' onClick={() => setShowOrders(true)}>🚚 Orders</button>
                 <button className='btn' onClick={() => setShowReturns(true)}>↩️ Returns and RTO</button>
                 <button className='btn' onClick={() => setShowPay(true)}>💰 Payments</button>
+                <button className='btn' onClick={() => setShowAnalytics(true)}>📊 Sales and profit</button>
                 <button className='btn secondary' onClick={() => setShowSettings(true)}>⚙️ Settings</button>
                 {SOON.map((m) => (
                   <div className='card' key={m.name}>
@@ -207,7 +212,7 @@ export default function App() {
           {TABS.map((t) => (
             <button
               key={t.id}
-              className={'tab' + (tab === t.id && !openId && !catalogId && !showSettings && !showGen && !showQueue && !showStatus && !showInv && !showOrders && !showReturns && !showPay ? ' active' : '')}
+              className={'tab' + (tab === t.id && !openId && !catalogId && !showSettings && !showGen && !showQueue && !showStatus && !showInv && !showOrders && !showReturns && !showPay && !showAnalytics ? ' active' : '')}
               onClick={() => { setOpenId(null); setCatalogId(null); setShowSettings(false); setShowGen(false); setTab(t.id); }}
             >
               <span className='icon'>{t.icon}</span>
