@@ -227,3 +227,8 @@ export async function downloadAnalyticsExcel(f) {
   a.download = 'meesho-report.xlsx';
   a.click();
 }
+
+// ---------------------------------------------------------------- Phase 11: AI manager
+export const managerSummary = () => getJson('/manager/summary');
+export const managerExplain = (topic) => getJson('/manager/explain?topic=' + encodeURIComponent(topic));
+export const managerAsk = (question, history) => postJson('/manager/ask', { question, history: history || [] });

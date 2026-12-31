@@ -16,6 +16,7 @@ import orders_mgr
 import returns_mgr
 import finance_mgr
 import analytics_mgr
+import manager_mgr
 from supa import Supa, SupaError
 
 SUPABASE_URL = os.environ['SUPABASE_URL']
@@ -486,3 +487,27 @@ def expenses_add(req: ExpenseAdd, authorization: str = Header(default='')):
 def expenses_delete(req: ExpenseRef, authorization: str = Header(default='')):
     supa, user = _auth(authorization)
     return _run(lambda: analytics_mgr.delete_expense(supa, user['id'], req.expense_id))
+
+
+# ------------------------------------------------------------------ Phase 11: AI Business Manager
+class ManagerAsk(BaseModel):
+    question: str
+    history: Optional[List[dict]] = None
+
+
+@app.get('/manager/summary')
+def manager_summary(authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: manager_mgr.daily_summary(supa))
+
+
+@app.get('/manager/explain')
+def manager_explain(topic: str, authorization: str = Header(default='')):
+    _auth(authorization)
+    return _run(lambda: manager_mgr.explain(topic))
+
+
+@app.post('/manager/ask')
+def manager_ask(req: ManagerAsk, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: manager_mgr.ask(supa, req.question, req.history))
