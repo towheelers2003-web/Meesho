@@ -48,6 +48,8 @@ class Supa:
     # ---- database (PostgREST). `query` is a ready-made query string such as "id=eq.123&select=*"
     PAGE = 500          # below any sensible server row cap, so a short page really means "last page"
     MAX_ROWS = 200000
+    # Tables that have no `id` column (read from the live database): paged by their own key, or unordered when the key is composite.
+    KEY = {'product_pricing': 'product_id', 'catalog_status': 'product_id'}
     NO_ID = ('seller_settings', 'sku_counters', 'order_import_settings', 'settlement_import_settings')
 
     def select(self, table, query):
@@ -55,7 +57,7 @@ class Supa:
         (in a stable order) unless the caller gave its own limit or offset."""
         if re.search(r'(^|&)(limit|offset)=', query):
             return self._json('GET', '/rest/v1/%s?%s' % (table, query))
-        key = 'product_id' if table == 'product_pricing' else (None if table in self.NO_ID else 'id')
+        key = self.KEY.get(table) or (None if table in self.NO_ID else 'id')
         q = query
         if key:
             m = re.search(r'(^|&)order=([^&]*)', q)

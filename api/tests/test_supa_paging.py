@@ -45,6 +45,22 @@ class Paging(unittest.TestCase):
         self.assertIn('order=product_id.asc', s.calls[0])
         self.assertNotIn('order=', s.calls[1])
 
+    def test_order_key_matches_the_real_database_for_every_table(self):
+        # (table -> primary key) read from the live database on 2 Jan 2027. A table without an `id` column must NOT be ordered by id.
+        real_pk = {'catalog_status': 'product_id', 'order_import_settings': None, 'product_pricing': 'product_id', 'seller_settings': None,
+                   'settlement_import_settings': None, 'sku_counters': None}
+        others = ['catalog_status_history', 'expenses', 'finance_audit', 'meesho_links', 'order_events', 'order_imports', 'orders',
+                  'product_attributes', 'product_events', 'product_images', 'product_variants', 'products', 'return_events', 'returns',
+                  'settlement_imports', 'settlements', 'stock_movements', 'upload_batches', 'upload_events', 'upload_items']
+        for t in list(real_pk) + others:
+            s = Server(2)
+            s.select(t, 'select=*')
+            want = real_pk.get(t, 'id')
+            if want:
+                self.assertIn('order=%s.asc' % want, s.calls[0], t)
+            else:
+                self.assertNotIn('order=', s.calls[0], t)
+
     def test_callers_own_limit_is_respected(self):
         s = Server(2000)
         s.select('orders', 'select=*&limit=5')
