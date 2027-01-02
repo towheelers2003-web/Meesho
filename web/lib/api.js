@@ -235,3 +235,21 @@ export const managerAsk = (question, history) => postJson('/manager/ask', { ques
 
 // ---------------------------------------------------------------- Phase 13: styled photos
 export const makeStyles = (productId, styles) => postJson('/styles/make', { product_id: productId, styles });
+
+// ---------------------------------------------------------------- backup
+export async function downloadBackup() {
+  if (!API) throw new Error('NEXT_PUBLIC_API_URL is not set in Vercel');
+  const t = await token();
+  if (!t) throw new Error('Please sign in again');
+  const res = await fetch(API + '/backup/export', { headers: { Authorization: 'Bearer ' + t } });
+  if (!res.ok) {
+    let msg = 'Server error ' + res.status;
+    try { const j = await res.json(); if (j.detail) msg = j.detail; } catch (e) { /* ignore */ }
+    throw new Error(msg);
+  }
+  const blob = await res.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'meesho-backup-' + new Date().toISOString().slice(0, 10) + '.zip';
+  a.click();
+}

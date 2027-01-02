@@ -18,6 +18,8 @@ import finance_mgr
 import analytics_mgr
 import manager_mgr
 import styles_mgr
+import backup_mgr
+import guard
 from supa import Supa, SupaError
 
 SUPABASE_URL = os.environ['SUPABASE_URL']
@@ -49,6 +51,7 @@ def process(req: ProcessRequest, background: BackgroundTasks, authorization: str
         user = supa.user()
     except SupaError:
         raise HTTPException(401, 'Please sign in again.')
+    _limit(user, 'photos')
     try:
         product, originals = job.prepare(supa, req.product_id, req.image_ids, req.remover)
     except job.JobError as e:
@@ -73,6 +76,7 @@ def identify(req: IdentifyRequest, authorization: str = Header(default='')):
         user = supa.user()
     except SupaError:
         raise HTTPException(401, 'Please sign in again.')
+    _limit(user, 'ai')
     try:
         return catalog_ai.identify(supa, user['id'], req.product_id, req.fields)
     except (catalog_ai.AIError) as e:
@@ -192,6 +196,13 @@ class ProductRef(BaseModel):
     product_id: str
 
 
+def _limit(user, bucket):
+    try:
+        guard.check(user['id'], bucket)
+    except guard.RateLimited as e:
+        raise HTTPException(429, str(e))
+
+
 def _run(fn):
     try:
         return fn()
@@ -218,6 +229,7 @@ def status_check(req: ProductRef, authorization: str = Header(default='')):
 @app.post('/status/suggest')
 def status_suggest(req: ProductRef, authorization: str = Header(default='')):
     supa, user = _auth(authorization)
+    _limit(user, 'ai')
     return _run(lambda: status_mgr.suggest(supa, req.product_id))
 
 
@@ -511,6 +523,7 @@ def manager_explain(topic: str, authorization: str = Header(default='')):
 @app.post('/manager/ask')
 def manager_ask(req: ManagerAsk, authorization: str = Header(default='')):
     supa, user = _auth(authorization)
+    _limit(user, 'ai')
     return _run(lambda: manager_mgr.ask(supa, req.question, req.history))
 
 
@@ -524,4 +537,15 @@ class StylesRequest(BaseModel):
 @app.post('/styles/make')
 def styles_make(req: StylesRequest, authorization: str = Header(default='')):
     supa, user = _auth(authorization)
+    _limit(user, 'styles')
     return _run(lambda: styles_mgr.run(supa, user['id'], req.product_id, req.styles, req.remover))
+
+
+# ------------------------------------------------------------------ backup
+@app.get('/backup/export')
+def backup_export(authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    _limit(user, 'backup')
+    data, manifest = _run(lambda: backup_mgr.export(supa))
+    return Response(content=data, media_type='application/zip',
+                    headers={'Content-Disposition': 'attachment; filename="meesho-backup-%s.zip"' % manifest['made_on']})

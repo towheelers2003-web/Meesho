@@ -4,6 +4,7 @@ It acts AS THE SIGNED-IN USER: every call carries the user's own login token,
 so the database's row-level security still applies. No service key is needed.
 """
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -45,8 +46,32 @@ class Supa:
         return self._json('GET', '/auth/v1/user')
 
     # ---- database (PostgREST). `query` is a ready-made query string such as "id=eq.123&select=*"
+    PAGE = 500          # below any sensible server row cap, so a short page really means "last page"
+    MAX_ROWS = 200000
+    NO_ID = ('seller_settings', 'sku_counters', 'order_import_settings', 'settlement_import_settings')
+
     def select(self, table, query):
-        return self._json('GET', '/rest/v1/%s?%s' % (table, query))
+        """All matching rows. The server hands out a limited number per request, so this reads page after page
+        (in a stable order) unless the caller gave its own limit or offset."""
+        if re.search(r'(^|&)(limit|offset)=', query):
+            return self._json('GET', '/rest/v1/%s?%s' % (table, query))
+        key = 'product_id' if table == 'product_pricing' else (None if table in self.NO_ID else 'id')
+        q = query
+        if key:
+            m = re.search(r'(^|&)order=([^&]*)', q)
+            if not m:
+                q = (q + '&' if q else '') + 'order=%s.asc' % key
+            elif key not in [t.split('.')[0] for t in m.group(2).split(',')]:
+                q = q.replace(m.group(0), m.group(0) + ',%s.asc' % key, 1)
+        rows, off = [], 0
+        while True:
+            page = self._json('GET', '/rest/v1/%s?%s&limit=%d&offset=%d' % (table, q, self.PAGE, off)) or []
+            rows.extend(page)
+            if len(page) < self.PAGE:
+                return rows
+            off += self.PAGE
+            if off >= self.MAX_ROWS:
+                raise SupaError('Too many rows in %s to read safely.' % table)
 
     def insert(self, table, row):
         return self._json('POST', '/rest/v1/' + table, row, prefer='return=representation')[0]

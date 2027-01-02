@@ -3,11 +3,13 @@
 import { useEffect, useState } from 'react';
 import { SIZES } from '../lib/attributes';
 import { loadSettings, saveSettings } from '../lib/catalog';
+import { downloadBackup } from '../lib/api';
 
 export default function Settings({ onBack }) {
   const [s, setS] = useState(null);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
+  const [backing, setBacking] = useState(false);
 
   useEffect(() => {
     loadSettings().then(setS).catch((e) => setError(e.message));
@@ -26,6 +28,12 @@ export default function Settings({ onBack }) {
   const toggle = (size) => set('default_sizes', s.default_sizes.includes(size) ? s.default_sizes.filter((x) => x !== size) : [...s.default_sizes, size]);
   const val = (v) => (v === null || v === undefined ? '' : v);
 
+  async function backup() {
+    setError(''); setMsg(''); setBacking(true);
+    try { await downloadBackup(); setMsg('Backup downloaded. Keep it somewhere safe (Files app or Drive).'); } catch (e) { setError('Backup failed: ' + e.message); }
+    setBacking(false);
+  }
+
   async function save() {
     setError('');
     try {
@@ -42,6 +50,15 @@ export default function Settings({ onBack }) {
       <p className='muted'>These only pre-fill new catalogs. You can change everything per product. Leave a box empty if you do not know the value.</p>
       {error && <div className='error'>{error}</div>}
       {msg && <div className='okbox'>{msg}</div>}
+
+      <div className='card'>
+        <h2>Backup</h2>
+        <p className='muted'>
+          One zip with all your data as Excel-readable CSV files (products, orders, returns, payments, expenses, stock history).
+          Photos are not inside; the file lists where they are stored. Do this once a month. The app has no restore button: the zip is your safe copy.
+        </p>
+        <button className='btn' disabled={backing} onClick={backup}>{backing ? 'Preparing…' : 'Download backup'}</button>
+      </div>
 
       <div className='card'>
         <h2>Business</h2>
