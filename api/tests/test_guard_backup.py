@@ -84,7 +84,7 @@ class Backup(unittest.TestCase):
                 'order_imports', 'orders', 'product_attributes', 'product_events', 'product_images', 'product_pricing',
                 'product_variants', 'products', 'return_events', 'returns', 'seller_settings', 'settlement_import_settings',
                 'settlement_imports', 'settlements', 'sku_counters', 'stock_movements', 'upload_batches', 'upload_events',
-                'upload_items'}                      # 25 tables, read from the live database on 2 Jan 2027
+                'upload_items', 'meesho_links'}                      # 26 tables, read from the live database on 2 Jan 2027
         self.assertEqual(set(B.TABLES), real)
 
     def test_every_table_in_the_backup_exists_in_the_sql_files(self):

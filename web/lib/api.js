@@ -253,3 +253,26 @@ export async function downloadBackup() {
   a.download = 'meesho-backup-' + new Date().toISOString().slice(0, 10) + '.zip';
   a.click();
 }
+
+// ---------------------------------------------------------------- Phase 14: Meesho inventory file
+export const invPreview = (path) => postJson('/meesho-inventory/preview', { storage_path: path });
+export const invLink = (path, meeshoProductId, productId) => postJson('/meesho-inventory/link', { storage_path: path, meesho_product_id: meeshoProductId, product_id: productId });
+export const invUnlink = (meeshoProductId) => postJson('/meesho-inventory/unlink', { meesho_product_id: meeshoProductId });
+export async function invFillDownload(path) {
+  if (!API) throw new Error('NEXT_PUBLIC_API_URL is not set in Vercel');
+  const t = await token();
+  if (!t) throw new Error('Please sign in again');
+  const res = await fetch(API + '/meesho-inventory/fill', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify({ storage_path: path }) });
+  if (!res.ok) {
+    let msg = 'Server error ' + res.status;
+    try { const j = await res.json(); if (j.detail) msg = j.detail; } catch (e) { /* ignore */ }
+    throw new Error(msg);
+  }
+  const summary = res.headers.get('X-Fill-Summary');
+  const blob = await res.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'Inventory-Update-filled.xlsx';
+  a.click();
+  return summary;
+}

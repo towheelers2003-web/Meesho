@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { CATEGORIES, categoryLabel } from '../lib/categories';
+import MeeshoInventory from './MeeshoInventory';
 import { moveStock, setLowStock, bulkStock, stockReport, wakeApi } from '../lib/api';
 
 const ACTIONS = [
@@ -242,6 +243,7 @@ export default function Inventory({ onBack }) {
           </div>
         );
       })}
+      <MeeshoInventory />
     </div>
   );
 }

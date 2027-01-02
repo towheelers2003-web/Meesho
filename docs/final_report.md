@@ -21,7 +21,7 @@ App kuch bhi automatic nahi karti: na upload, na ship/cancel, na payment ya refu
 | 1 | Dashboard, photo upload, login | PARTIAL | Chalta hai, aapne use kiya; iPhone par maine khud nahi dekha |
 | 2 | Photo processing | PARTIAL | Kuch hi photos par test |
 | 3 | AI product pehchan, catalog, SKU | PARTIAL | Sirf ek T-shirt par; baaki 6 categories untested |
-| 4 | Meesho template catalog generator | PARTIAL | Sirf fabric template par test; stitched Tops/Kurti template kabhi nahi mila |
+| 4 | Meesho template catalog generator | PARTIAL+ | Asli Kurtis template par structure PASS (formulas, 680 dropdowns, sheets safe); Meesho upload accept karega ya nahi, ye sirf aap test kar sakte ho. Baaki 6 categories ki asli template nahi mili |
 | 5 | Upload queue | PARTIAL | Logic tests pass; Meesho ki asli result file nahi dekhi |
 | 6 | Catalog status / rejection | PARTIAL | Logic pass; asli Gemini "AI help" kabhi nahi chali |
 | 7 | Inventory | PASS | Logic tests + asli database function test (negative stock band, duplicate event no-op) |
@@ -30,6 +30,7 @@ App kuch bhi automatic nahi karti: na upload, na ship/cancel, na payment ya refu
 | 10 | Sales / profit / reports | PARTIAL | Made-up data par exact calculation tests pass |
 | 11 | AI Manager | PARTIAL | Nakli AI se test; asli Gemini ka jawab nahi dekha |
 | 12 | Audit | PASS (is report ka audit) | Neeche |
+| 14 | Meesho Inventory Update File (link + fill) | PARTIAL | Asli file padhi aur bhari (1 cell, protection safe); Meesho par upload accept hoga ya nahi test nahi |
 | 13 | Style photos (banner, info card, multi-view, close-up) | PARTIAL | Drawn garment par 16 tests pass; asli photos par demo dekha; iPhone par nahi. Model/hanger/props wali AI photos nahi banayi (garment badal sakta hai) |
 | Meesho integration (login, API, auto-upload) | - | BLOCKED / nahi banaya | Verified API nahi; login/OTP/CAPTCHA bypass karna mana hai |
 

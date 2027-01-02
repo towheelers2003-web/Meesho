@@ -11,7 +11,7 @@ you download from your Supplier Panel and actions you confirm yourself. Nothing 
 - The server talks to Supabase **as the signed-in user** with the public anon key, so row-level security protects every row. No service key is used.
 
 ## Set up from zero
-1. **Supabase**: new project. Run `supabase/schema_phase1.sql` ... `schema_phase13.sql` in order (SQL editor). Create a user in Authentication.
+1. **Supabase**: new project. Run `supabase/schema_phase1.sql` ... `schema_phase14.sql` in order (SQL editor). Create a user in Authentication.
 2. **Render** (web service, root directory `api`, build `pip install -r requirements.txt`, start `uvicorn main:app --host 0.0.0.0 --port $PORT`). Environment variables:
    `SUPABASE_URL`, `SUPABASE_ANON_KEY` (public anon key only), `GEMINI_API_KEY` (from Google AI Studio; only here, never in the web app),
    `GEMINI_MODEL` (currently `gemini-3.5-flash-lite`), `ALLOWED_ORIGINS` (your Vercel address).
@@ -26,7 +26,7 @@ Orders, Returns and Payments take the files you download from Meesho. AI Manager
 Settings > Download backup once a month.
 
 ## Tests
-`cd api && python -m unittest discover -s tests` (217 tests, fake database and fake AI). See `docs/` for per-phase reports and `docs/final_report.md`.
+`cd api && python -m unittest discover -s tests` (231 tests, fake database and fake AI). See `docs/` for per-phase reports and `docs/final_report.md`.
 
 ## Never commit
 API keys, `.env`, and Meesho's own template or report files (this repository may be public).

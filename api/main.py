@@ -19,6 +19,7 @@ import analytics_mgr
 import manager_mgr
 import styles_mgr
 import backup_mgr
+import meesho_inv
 import guard
 from supa import Supa, SupaError
 
@@ -549,3 +550,51 @@ def backup_export(authorization: str = Header(default='')):
     data, manifest = _run(lambda: backup_mgr.export(supa))
     return Response(content=data, media_type='application/zip',
                     headers={'Content-Disposition': 'attachment; filename="meesho-backup-%s.zip"' % manifest['made_on']})
+
+
+# ------------------------------------------------------------------ Phase 14: Meesho inventory file
+class InvFile(BaseModel):
+    storage_path: str
+
+
+class InvLink(BaseModel):
+    storage_path: str
+    meesho_product_id: str
+    product_id: str
+
+
+class InvUnlink(BaseModel):
+    meesho_product_id: str
+
+
+def _inv_bytes(supa, user, path):
+    if not path.startswith(user['id'] + '/'):
+        raise HTTPException(403, 'That file is not yours.')
+    return supa.download('catalog-files', path)
+
+
+@app.post('/meesho-inventory/preview')
+def inv_preview(req: InvFile, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: meesho_inv.preview(supa, _inv_bytes(supa, user, req.storage_path)))
+
+
+@app.post('/meesho-inventory/link')
+def inv_link(req: InvLink, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: meesho_inv.link(supa, user['id'], _inv_bytes(supa, user, req.storage_path), req.meesho_product_id, req.product_id))
+
+
+@app.post('/meesho-inventory/unlink')
+def inv_unlink(req: InvUnlink, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: meesho_inv.unlink(supa, req.meesho_product_id))
+
+
+@app.post('/meesho-inventory/fill')
+def inv_fill(req: InvFile, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    data, summary = _run(lambda: meesho_inv.fill(supa, _inv_bytes(supa, user, req.storage_path)))
+    return Response(content=data, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'Content-Disposition': 'attachment; filename="Inventory-Update-filled.xlsx"',
+                             'X-Fill-Summary': '%d updated, %d same, %d not linked' % (len(summary['updated']), summary['already_same'], summary['not_linked'])})

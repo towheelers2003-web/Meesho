@@ -12,7 +12,7 @@ import zipfile
 TABLES = ['products', 'product_attributes', 'product_pricing', 'product_variants', 'product_images', 'product_events', 'seller_settings',
           'catalog_status', 'catalog_status_history', 'upload_batches', 'upload_items', 'upload_events', 'stock_movements',
           'orders', 'order_events', 'order_imports', 'returns', 'return_events', 'settlements', 'settlement_imports',
-          'expenses', 'finance_audit', 'sku_counters', 'order_import_settings', 'settlement_import_settings']
+          'expenses', 'finance_audit', 'sku_counters', 'order_import_settings', 'settlement_import_settings', 'meesho_links']
 
 
 def _cell(v):
