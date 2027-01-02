@@ -2,12 +2,18 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { startProcessing, wakeApi } from '../lib/api';
+import { startProcessing, makeStyles, wakeApi } from '../lib/api';
 import { syncProductStatus } from '../lib/status';
 import { CATEGORIES, VIEWS } from '../lib/categories';
 
 const BUCKET = 'product-photos';
 const MARK = { pass: '✅', warn: '⚠️', fail: '❌' };
+const STYLE_INFO = [
+  ['banner', 'Title banner', 'Big front photo + title + details + front/back thumbnails'],
+  ['infocard', 'Info card', 'Garment + fabric close-up + details panel'],
+  ['multiview', 'Multi-view strip', 'Front, back and close-up side by side'],
+  ['closeup', 'Close-up', 'Top part of the garment, zoomed'],
+];
 const STATE_TEXT = {
   pending: 'Not processed',
   processing: 'Processing...',
@@ -22,6 +28,9 @@ export default function ProductDetail({ productId, onBack, onChanged, onOpenCata
   const [urls, setUrls] = useState({});
   const [error, setError] = useState('');
   const [starting, setStarting] = useState(false);
+  const [styleSel, setStyleSel] = useState({ banner: true, infocard: true, multiview: true, closeup: false });
+  const [making, setMaking] = useState(false);
+  const [styleMsg, setStyleMsg] = useState(null);
   const wasWorking = useRef(false);
 
   const load = useCallback(async () => {
@@ -45,6 +54,7 @@ export default function ProductDetail({ productId, onBack, onChanged, onOpenCata
 
   const originals = images.filter((i) => i.kind === 'original');
   const processed = images.filter((i) => i.kind === 'processed');
+  const styled = images.filter((i) => i.kind === 'styled');
   const working = originals.some((o) => o.proc_status === 'processing');
   const finished = originals.filter((o) => ['done', 'review', 'failed'].includes(o.proc_status)).length;
 
@@ -87,6 +97,20 @@ export default function ProductDetail({ productId, onBack, onChanged, onOpenCata
     setStarting(false);
   }
 
+  async function makeStyled() {
+    const chosen = STYLE_INFO.map((x) => x[0]).filter((k) => styleSel[k]);
+    if (chosen.length === 0) { setError('Choose at least one style.'); return; }
+    setError(''); setStyleMsg(null); setMaking(true);
+    try {
+      const r = await makeStyles(productId, chosen);
+      setStyleMsg(r);
+      await load();
+    } catch (e) {
+      setError('Could not make style photos: ' + e.message + '. If the server was asleep, wait a minute and try again.');
+    }
+    setMaking(false);
+  }
+
   async function setCategory(category) {
     await supabase.from('products').update({ category }).eq('id', productId);
     load();
@@ -98,12 +122,19 @@ export default function ProductDetail({ productId, onBack, onChanged, onOpenCata
   }
 
   async function download(p) {
-    const name = (product.label || 'product') + '-' + p.view + '.jpg';
+    const name = (product.label || 'product') + '-' + (p.style || p.view) + '.jpg';
     const { data, error: err } = await supabase.storage
       .from(BUCKET)
       .createSignedUrl(p.storage_path, 300, { download: name });
     if (err) { setError(err.message); return; }
     window.location.href = data.signedUrl;
+  }
+
+  async function deleteStyled(p) {
+    if (!confirm('Delete this style photo? You can make it again.')) return;
+    await supabase.storage.from(BUCKET).remove([p.storage_path]);
+    await supabase.from('product_images').delete().eq('id', p.id);
+    await load();
   }
 
   async function deleteProcessed(p) {
@@ -185,6 +216,40 @@ export default function ProductDetail({ productId, onBack, onChanged, onOpenCata
       <button className='btn' onClick={() => onOpenCatalog(productId)}>📝 Open catalog (title, sizes, price)</button>
 
       {error && <div className='error'>{error}</div>}
+
+      <div className='card'>
+        <h3>Style photos</h3>
+        <div className='warnbox'>
+          Made from <b>your own photos</b>: the garment is cut out and placed in a layout. Its design and colour are not redrawn.
+          Text uses only details you entered or confirmed in the catalog. No model or props are drawn, so no AI image is created.
+          Check Meesho&apos;s current image rules before using these, and keep the clean white photo as your main image.
+        </div>
+        {STYLE_INFO.map(([k, label, hint]) => (
+          <label key={k} style={{ display: 'block', margin: '8px 0' }}>
+            <input type='checkbox' checked={!!styleSel[k]} disabled={making} onChange={(e) => setStyleSel({ ...styleSel, [k]: e.target.checked })} />{' '}
+            <b>{label}</b> <span className='muted'>{hint}</span>
+          </label>
+        ))}
+        <p className='muted'>Needs a photo tagged FRONT. A BACK photo and your own CLOSE-UP photo are used if you tagged them.</p>
+        <button className='btn' disabled={making || working || originals.length === 0} onClick={makeStyled}>
+          {making ? 'Making photos… (up to a minute)' : 'Make style photos'}
+        </button>
+        {styleMsg && styleMsg.made.map((m) => m.notes.map((n, i) => <div className='warnbox' key={m.style + i}>{m.style}: {n}</div>))}
+        <div className='pair' style={{ flexWrap: 'wrap' }}>
+          {styled.map((p) => (
+            <div key={p.id}>
+              <div className='muted'>{(STYLE_INFO.find((x) => x[0] === p.style) || [null, p.style])[1]}</div>
+              {urls[p.storage_path] && (
+                <a href={urls[p.storage_path]} target='_blank' rel='noreferrer'><img src={urls[p.storage_path]} alt={p.style} /></a>
+              )}
+              <div className='row' style={{ marginTop: 6 }}>
+                <button className='btn secondary small' onClick={() => download(p)}>Download</button>
+                <button className='btn secondary small' onClick={() => deleteStyled(p)}>Delete</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
 
       {originals.map((o) => {
         const p = processed.find((x) => x.source_image_id === o.id);

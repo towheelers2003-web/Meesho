@@ -232,3 +232,6 @@ export async function downloadAnalyticsExcel(f) {
 export const managerSummary = () => getJson('/manager/summary');
 export const managerExplain = (topic) => getJson('/manager/explain?topic=' + encodeURIComponent(topic));
 export const managerAsk = (question, history) => postJson('/manager/ask', { question, history: history || [] });
+
+// ---------------------------------------------------------------- Phase 13: styled photos
+export const makeStyles = (productId, styles) => postJson('/styles/make', { product_id: productId, styles });

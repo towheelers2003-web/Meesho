@@ -17,6 +17,7 @@ import returns_mgr
 import finance_mgr
 import analytics_mgr
 import manager_mgr
+import styles_mgr
 from supa import Supa, SupaError
 
 SUPABASE_URL = os.environ['SUPABASE_URL']
@@ -511,3 +512,16 @@ def manager_explain(topic: str, authorization: str = Header(default='')):
 def manager_ask(req: ManagerAsk, authorization: str = Header(default='')):
     supa, user = _auth(authorization)
     return _run(lambda: manager_mgr.ask(supa, req.question, req.history))
+
+
+# ------------------------------------------------------------------ Phase 13: styled photos
+class StylesRequest(BaseModel):
+    product_id: str
+    styles: List[str]
+    remover: str = 'grabcut'
+
+
+@app.post('/styles/make')
+def styles_make(req: StylesRequest, authorization: str = Header(default='')):
+    supa, user = _auth(authorization)
+    return _run(lambda: styles_mgr.run(supa, user['id'], req.product_id, req.styles, req.remover))
