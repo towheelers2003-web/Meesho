@@ -343,12 +343,12 @@ export default function CatalogEditor({ productId, onBack, onChanged }) {
       </div>
 
       <div className='card'>
-        <h2>Tax details</h2>
-        <p className='muted'>Never guessed. Enter what your accountant or supplier gave you.</p>
+        <h2>Tax details (optional)</h2>
+        <p className='muted'>Optional. You can leave these empty. Never guessed.</p>
         <div className='row'>
-          <div className='field grow'><label>HSN code</label>
+          <div className='field grow'><label>HSN code (optional)</label>
             <input value={form.hsn_code} onChange={(e) => edit({ hsn_code: e.target.value })} /></div>
-          <div className='field grow'><label>GST (%)</label>
+          <div className='field grow'><label>GST % (optional)</label>
             <input type='number' inputMode='decimal' value={form.gst_percent} onChange={(e) => edit({ gst_percent: e.target.value })} /></div>
         </div>
       </div>

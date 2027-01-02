@@ -268,13 +268,12 @@ class Validation(unittest.TestCase):
         rows, issues = run('coord_sets', [make_product('coord_sets')])[2:]
         self.assertEqual(blocks(issues), [])
 
-    def test_hsn_and_gst_are_never_invented(self):
+    def test_hsn_and_gst_are_optional_and_never_invented(self):
         p = make_product('western_wear', product={'hsn_code': '', 'gst_percent': None})
         _, _, rows, issues = run('western_wear', [p])
-        self.assertEqual(rows, [])
-        texts = ' '.join(i['text'] for i in blocks(issues))
-        self.assertIn('"HSN Code*"', texts)
-        self.assertIn('"GST %*"', texts)
+        self.assertGreaterEqual(len(rows), 1)  # not blocked
+        self.assertEqual(blocks(issues), [])
+        self.assertTrue(any('HSN' in i['text'] or 'GST' in i['text'] for i in issues))  # only a warning
 
     def test_fabric_comes_only_from_what_the_seller_entered(self):
         data, tpl = make_template('tops_shirts')

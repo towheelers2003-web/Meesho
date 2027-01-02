@@ -430,7 +430,9 @@ def build_rows(template, products):
                         prod_ok = False
                         continue
                     val = match
-                if c.get('required') and _is_blank(val):
+                if c.get('required') and _is_blank(val) and c.get('mapped_to') in ('hsn', 'gst'):
+                    issue('warn', prod, 'Size %s: the template marks "%s" as required, but you left it empty (optional in this app). Meesho may ask for it.' % (v.get('size'), c['name']), c['name'])
+                elif c.get('required') and _is_blank(val):
                     issue('block', prod, 'Size %s: required column "%s" is empty.' % (v.get('size'), c['name']), c['name'])
                     prod_ok = False
                 cells[c['index']] = val

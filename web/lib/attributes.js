@@ -260,8 +260,6 @@ export function missingInfo({ product, attrRows, variants, pricing, hasProcessed
   if (!(Number(pricing.mrp) > 0)) block('MRP is missing.');
   if (!(Number(pricing.selling_price) > 0)) block('Selling price is missing.');
   if (Number(pricing.mrp) > 0 && Number(pricing.selling_price) > Number(pricing.mrp)) block('Selling price is higher than MRP.');
-  if (!clean(product.hsn_code)) block('HSN code is missing. Enter it yourself; it is never guessed.');
-  if (product.gst_percent === null || product.gst_percent === undefined || product.gst_percent === '') block('GST percent is missing. Enter it yourself; it is never guessed.');
   if (cfg && cfg.fabricKeys.every((k) => !val(k))) warn('Fabric is not entered. Catalogs often ask for it; leave it empty if you do not know it.');
   const unconfirmed = Object.values(attrRows).filter((r) => r && r.source === 'ai' && !r.confirmed && clean(r.value)).length;
   if (unconfirmed) block(unconfirmed + ' AI suggestion(s) are not confirmed yet.');
